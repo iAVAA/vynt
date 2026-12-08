@@ -81,5 +81,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Vynt needs microphone access to send voice messages.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Vynt needs photo library access to share images in chats.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Vynt needs camera access to take photos for chats.</string>
 </dict>
 </plist>

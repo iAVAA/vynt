@@ -19,9 +19,6 @@ class ScrollMonitor extends ChangeNotifier {
     return _scrollControllers[key]!;
   }
 
-  // For backward compatibility
-  ScrollController get scrollController => getScrollController('default');
-
   bool get isScrollingDown => _isScrollingDown;
 
   set isScrollingDown(bool value) {

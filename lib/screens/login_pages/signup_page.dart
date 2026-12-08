@@ -1,58 +1,29 @@
 import 'dart:ui';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:rounded_loading_button_plus/rounded_loading_button.dart';
 
 import 'package:vynt/screens/login_pages/login_page.dart';
-import 'package:vynt/screens/login_pages/save_user_data.dart';
 
 import '../../providers/auth_provider.dart';
 import '../../widgets/login_pages_widgets/onboarding_widgets.dart';
 import '../main_page.dart';
+import 'profile_setup_page.dart';
+import 'package:provider/provider.dart';
 
 class SignupPage extends StatefulWidget {
   const SignupPage({super.key});
 
   @override
-  _SignupPageState createState() => _SignupPageState();
+  State<SignupPage> createState() => _SignupPageState();
 }
 
 class _SignupPageState extends State<SignupPage> {
-  Future<void> signInWithGoogle() async {
-    try {
-      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
-
-      final GoogleSignInAuthentication? googleAuth =
-          await googleUser?.authentication;
-
-      final credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth?.accessToken,
-        idToken: googleAuth?.idToken,
-      );
-
-      UserCredential userCredential =
-          await FirebaseAuth.instance.signInWithCredential(credential);
-      await saveUserData(userCredential.user);
-
-      if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const Home()),
-        );
-      }
-    } catch (e) {
-      debugPrint('Error signing in with Google: $e');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -125,7 +96,8 @@ class _SignupPageState extends State<SignupPage> {
                 children: [
                   SquareTile(
                     onTap: () async {
-                      if (await GoogleProvider().signIn()) {
+                      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                      if (await authProvider.signInWithGoogle()) {
                         if (context.mounted) {
                           Navigator.pushAndRemoveUntil(
                             context,
@@ -142,7 +114,20 @@ class _SignupPageState extends State<SignupPage> {
                   ),
                   const SizedBox(width: 25),
                   SquareTile(
-                    onTap: () {},
+                    onTap: () async {
+                      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                      if (await authProvider.signInWithApple()) {
+                        if (context.mounted) {
+                          Navigator.pushAndRemoveUntil(
+                            context,
+                            CupertinoPageRoute(
+                              builder: (context) => const Home(),
+                            ),
+                            (Route<dynamic> route) => false,
+                          );
+                        }
+                      }
+                    },
                     imagePath: 'assets/icons/icon_apple.svg',
                     imageHeight: 50,
                   ),
@@ -164,6 +149,8 @@ class _SignupForm extends StatefulWidget {
 }
 
 class _SignupFormState extends State<_SignupForm> {
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _usernameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final RoundedLoadingButtonController _loadingButtonController =
@@ -173,6 +160,8 @@ class _SignupFormState extends State<_SignupForm> {
 
   @override
   void dispose() {
+    _nameController.dispose();
+    _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -183,7 +172,19 @@ class _SignupFormState extends State<_SignupForm> {
       _errorMessage = '';
     });
 
-    if (_emailController.text.isEmpty) {
+    if (_nameController.text.isEmpty) {
+      setState(() {
+        _loadingButtonController.reset();
+        _errorMessage = 'Name cannot be empty.';
+      });
+      return;
+    } else if (_usernameController.text.isEmpty) {
+      setState(() {
+        _loadingButtonController.reset();
+        _errorMessage = 'Username cannot be empty.';
+      });
+      return;
+    } else if (_emailController.text.isEmpty) {
       setState(() {
         _loadingButtonController.reset();
         _errorMessage = 'Email cannot be empty.';
@@ -198,30 +199,30 @@ class _SignupFormState extends State<_SignupForm> {
     }
 
     try {
-      final credential =
-          await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: _emailController.text,
-        password: _passwordController.text,
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      final success = await authProvider.registerWithEmail(
+        _emailController.text.trim(),
+        _passwordController.text,
+        _usernameController.text.trim(),
+        _nameController.text.trim(),
       );
 
-      await saveUserData(credential.user);
-
-      _loadingButtonController.success();
-
-      if (mounted) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
-
-        Navigator.pushReplacement(
-          context,
-          CupertinoPageRoute(builder: (context) => const Home()),
-        );
-      }
-    } on FirebaseAuthException catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = _getErrorMessage(e.code, e.message);
-        });
+      if (success) {
+        _loadingButtonController.success();
+        if (mounted) {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          Navigator.pushReplacement(
+            context,
+            CupertinoPageRoute(builder: (context) => const ProfileSetupPage()),
+          );
+        }
+      } else {
         _loadingButtonController.reset();
+        if (mounted) {
+          setState(() {
+            _errorMessage = 'Registration failed.';
+          });
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -230,25 +231,6 @@ class _SignupFormState extends State<_SignupForm> {
         });
         _loadingButtonController.reset();
       }
-    }
-  }
-
-  String _getErrorMessage(String code, String? message) {
-    switch (code) {
-      case 'invalid-email':
-        return 'The email address is not valid.';
-      case 'user-disabled':
-        return 'The user corresponding to the given email has been disabled.';
-      case 'email-already-in-use':
-        return 'The account already exists for that email.';
-      case 'wrong-password':
-        return 'Wrong password provided for that user.';
-      case 'operation-not-allowed':
-        return 'Email/password accounts are not enabled.';
-      case 'weak-password':
-        return 'The password provided is too weak.';
-      default:
-        return 'An undefined Error happened: $message';
     }
   }
 
@@ -268,6 +250,36 @@ class _SignupFormState extends State<_SignupForm> {
               style: TextStyle(color: Colors.red),
             ),
           const SizedBox(height: 10),
+          TextField(
+            controller: _nameController,
+            decoration: InputDecoration(
+              hintText: 'Full Name',
+              hintStyle: TextStyle(color: textTheme.bodyMedium?.color),
+              filled: true,
+              fillColor: colorScheme.secondary,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(30),
+                borderSide: BorderSide.none,
+              ),
+            ),
+            style: TextStyle(color: textTheme.bodyMedium?.color),
+          ),
+          const SizedBox(height: 20),
+          TextField(
+            controller: _usernameController,
+            decoration: InputDecoration(
+              hintText: 'Username',
+              hintStyle: TextStyle(color: textTheme.bodyMedium?.color),
+              filled: true,
+              fillColor: colorScheme.secondary,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(30),
+                borderSide: BorderSide.none,
+              ),
+            ),
+            style: TextStyle(color: textTheme.bodyMedium?.color),
+          ),
+          const SizedBox(height: 20),
           TextField(
             controller: _emailController,
             decoration: InputDecoration(

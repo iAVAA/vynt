@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart';
@@ -5,8 +7,10 @@ import 'package:flutter_chat_types/flutter_chat_types.dart' as types;
 import 'package:provider/provider.dart';
 
 import 'package:vynt/providers/chat_provider.dart';
+import 'package:vynt/widgets/chat/audio_message_widget.dart';
+import 'package:vynt/widgets/chat/custom_chat_input.dart';
 
-class ChatPage extends StatelessWidget {
+class ChatPage extends StatefulWidget {
   final String chatId;
   final String otherUserName;
   final String otherUserId;
@@ -21,38 +25,86 @@ class ChatPage extends StatelessWidget {
   });
 
   @override
+  State<ChatPage> createState() => _ChatPageState();
+}
+
+class _ChatPageState extends State<ChatPage> {
+  List<types.Message> _messages = [];
+  StreamSubscription<List<types.Message>>? _sub;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // StreamSubscription keeps the Chat widget stable (no FocusNode resets)
+    // and guarantees messages update on every Firestore snapshot.
+    final provider = context.read<ChatProvider>();
+    _sub = provider.getMessagesStream(widget.chatId).listen(
+      (msgs) {
+        if (mounted) {
+          setState(() {
+            _messages = msgs;
+            _loading = false;
+          });
+        }
+      },
+      onError: (e) {
+        debugPrint('[ChatPage] stream error: $e');
+        if (mounted) setState(() => _loading = false);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Build
+  // ─────────────────────────────────────────────────────────────────────────
+  @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final scaffoldColor = Theme.of(context).scaffoldBackgroundColor;
-    
-    final chatProvider = Provider.of<ChatProvider>(context, listen: false);
-    final currentUser = types.User(id: chatProvider.currentUserId ?? 'unknown');
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final scaffold = Theme.of(context).scaffoldBackgroundColor;
+    final provider = context.read<ChatProvider>();
+    final currentUser = types.User(id: provider.currentUserId ?? 'unknown');
 
     return Scaffold(
-      backgroundColor: scaffoldColor,
+      backgroundColor: scaffold,
+      resizeToAvoidBottomInset: true,
       appBar: AppBar(
-        backgroundColor: colorScheme.secondary,
+        backgroundColor: cs.secondary,
+        elevation: 0,
         title: Row(
           children: [
             CircleAvatar(
               radius: 16,
-              backgroundColor: colorScheme.primary,
-              backgroundImage: otherUserAvatar != null ? AssetImage(otherUserAvatar!) : null,
-              child: otherUserAvatar == null ? Text(otherUserName[0].toUpperCase(), style: const TextStyle(fontSize: 14)) : null,
+              backgroundColor: cs.primary,
+              backgroundImage: widget.otherUserAvatar != null
+                  ? AssetImage(widget.otherUserAvatar!)
+                  : null,
+              child: widget.otherUserAvatar == null
+                  ? Text(
+                      widget.otherUserName[0].toUpperCase(),
+                      style: const TextStyle(fontSize: 14, color: Colors.white),
+                    )
+                  : null,
             ),
             const SizedBox(width: 10),
             Text(
-              otherUserName,
+              widget.otherUserName,
               style: TextStyle(
-                color: textTheme.bodyLarge?.color,
+                color: tt.bodyLarge?.color,
                 fontWeight: FontWeight.bold,
-                fontSize: 18,
+                fontSize: 17,
               ),
             ),
           ],
         ),
-        iconTheme: IconThemeData(color: textTheme.bodyLarge?.color),
+        iconTheme: IconThemeData(color: tt.bodyLarge?.color),
         leading: IconButton(
           icon: const Icon(CupertinoIcons.back),
           splashColor: Colors.transparent,
@@ -61,33 +113,62 @@ class ChatPage extends StatelessWidget {
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
-      body: StreamBuilder<List<types.Message>>(
-        stream: chatProvider.getMessagesStream(chatId),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final messages = snapshot.data ?? [];
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : Chat(
+              // Key on messages length ensures flutter_chat_ui re-renders the
+              // internal list whenever the count changes (belt-and-suspenders
+              // on top of the prop update via didUpdateWidget).
+              key: ValueKey('chat_${widget.chatId}_${_messages.length}'),
+              messages: _messages,
+              user: currentUser,
 
-          return Chat(
-            messages: messages,
-            onSendPressed: (types.PartialText message) {
-              chatProvider.sendMessage(chatId, message.text);
-            },
-            user: currentUser,
-            theme: DefaultChatTheme(
-              inputBackgroundColor: colorScheme.secondary,
-              inputTextStyle: TextStyle(color: textTheme.bodyLarge?.color ?? Colors.white, fontSize: 16),
-              inputBorderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-              inputTextColor: textTheme.bodyLarge?.color ?? Colors.white,
-              primaryColor: colorScheme.tertiary,
-              backgroundColor: scaffoldColor,
-              sentMessageBodyTextStyle: const TextStyle(color: Colors.white),
-              receivedMessageBodyTextStyle: TextStyle(color: textTheme.bodyLarge?.color ?? Colors.white),
+              // ── Custom input bar (no default input rendered) ─────────────
+              customBottomWidget: CustomChatInput(
+                onSendText: (text) => provider.sendMessage(widget.chatId, text),
+                onSendAudio: (path, ms) =>
+                    provider.sendAudioMessage(widget.chatId, path, ms),
+                onSendImage: (path) =>
+                    provider.sendImageMessage(widget.chatId, path),
+                onSendFile: (path, name, mime) =>
+                    provider.sendFileMessage(widget.chatId, path, name, mime),
+              ),
+              // Required by flutter_chat_ui even when customBottomWidget is set;
+              // actual sending is handled by CustomChatInput above.
+              onSendPressed: (_) {},
+
+              // ── Audio message custom renderer ────────────────────────────
+              audioMessageBuilder: (msg, {required messageWidth}) {
+                final isMe = msg.author.id == currentUser.id;
+                return AudioMessageWidget(
+                  message: msg,
+                  isCurrentUser: isMe,
+                );
+              },
+
+              // ── Theme ────────────────────────────────────────────────────
+              theme: DefaultChatTheme(
+                primaryColor: cs.tertiary,
+                backgroundColor: scaffold,
+                inputBackgroundColor: cs.secondary,
+                inputTextStyle:
+                    TextStyle(color: tt.bodyLarge?.color ?? Colors.white),
+                inputTextColor: tt.bodyLarge?.color ?? Colors.white,
+                sentMessageBodyTextStyle:
+                    const TextStyle(color: Colors.white, fontSize: 15),
+                receivedMessageBodyTextStyle: TextStyle(
+                  color: tt.bodyLarge?.color ?? Colors.white,
+                  fontSize: 15,
+                ),
+                dateDividerTextStyle: TextStyle(
+                  color: tt.bodySmall?.color,
+                  fontSize: 12,
+                ),
+                emptyChatPlaceholderTextStyle: TextStyle(
+                  color: tt.bodySmall?.color,
+                ),
+              ),
             ),
-          );
-        },
-      ),
     );
   }
 }

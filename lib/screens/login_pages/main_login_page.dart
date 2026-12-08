@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'package:vynt/screens/login_pages/signup_page.dart';
 import 'package:vynt/screens/main_page.dart';
@@ -13,7 +14,7 @@ class MainLoginPage extends StatefulWidget {
   const MainLoginPage({super.key});
 
   @override
-  _MainLoginPageState createState() => _MainLoginPageState();
+  State<MainLoginPage> createState() => _MainLoginPageState();
 }
 
 class _MainLoginPageState extends State<MainLoginPage> {
@@ -120,7 +121,8 @@ class _ActionButtons extends StatelessWidget {
           children: [
             SquareTile(
               onTap: () async {
-                if (await GoogleProvider().signIn()) {
+                final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                if (await authProvider.signInWithGoogle()) {
                   if (context.mounted) {
                     Navigator.pushAndRemoveUntil(
                       context,
@@ -137,7 +139,21 @@ class _ActionButtons extends StatelessWidget {
             ),
             const SizedBox(width: 25),
             SquareTile(
-              onTap: () => {},
+              onTap: () async {
+                final authProvider =
+                    Provider.of<AuthProvider>(context, listen: false);
+                if (await authProvider.signInWithApple()) {
+                  if (context.mounted) {
+                    Navigator.pushAndRemoveUntil(
+                      context,
+                      CupertinoPageRoute(
+                        builder: (context) => const Home(),
+                      ),
+                      (Route<dynamic> route) => false,
+                    );
+                  }
+                }
+              },
               imagePath: 'assets/icons/icon_apple.svg',
               imageHeight: 50,
             ),

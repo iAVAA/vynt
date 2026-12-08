@@ -1,78 +1,26 @@
-import 'dart:convert';
-
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:oauth2_client/oauth2_helper.dart';
-import 'package:oauth2_client/spotify_oauth2_client.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:vynt/controllers/scroll_monitor.dart';
-import 'package:vynt/screens/login_pages/main_login_page.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-import '../subscreens/profile_subscreens/settings.dart';
+import 'package:vynt/controllers/scroll_monitor.dart';
+import 'package:vynt/providers/auth_provider.dart';
+import 'package:vynt/providers/post_provider.dart';
+import 'package:vynt/screens/subscreens/profile_subscreens/settings.dart';
+import 'package:vynt/widgets/common/safe_network_image.dart';
+import 'edit_profile_page.dart';
 
 class Profile extends StatelessWidget {
   const Profile({super.key});
 
-  Future<void> _logout(BuildContext context) async {
-    await FirebaseAuth.instance.signOut();
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (context) => const MainLoginPage()),
-    );
-  }
-
-  Future<void> _spotifyLogin() async {
-    SpotifyOAuth2Client client = SpotifyOAuth2Client(
-      customUriScheme: 'com.app.vynt',
-      redirectUri: dotenv.env['SPOTIFY_REDIRECT_URI'].toString(),
-    );
-
-    OAuth2Helper helper = OAuth2Helper(
-      client,
-      grantType: OAuth2Helper.authorizationCode,
-      clientId: dotenv.env['SPOTIFY_CLIENT_ID'].toString(),
-      clientSecret: dotenv.env['SPOTIFY_CLIENT_SECRET'].toString(),
-      scopes: dotenv.env['SPOTIFY_SCOPE'].toString().split(' '),
-    );
-    await helper
-        .get('https://api.spotify.com/v1/me/player/currently-playing');
-
-    http.Response previewTrack = await helper
-        .get('https://api.spotify.com/v1/tracks/51eSHglvG1RJXtL3qI5trr');
-
-    var json = jsonDecode(previewTrack.body);
-    String previewUrl = json['id'];
-    debugPrint('Preview URL: $previewUrl');
-  }
-
-  Future<String> _getUsername() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? cachedUsername = prefs.getString('username');
-    if (cachedUsername != null) {
-      return cachedUsername;
-    }
-
-    User? user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      DocumentSnapshot userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
-      String username = userDoc['name'];
-      await prefs.setString('username', username);
-      return username;
-    }
-    return 'Unknown User';
-  }
-
   @override
   Widget build(BuildContext context) {
     final scrollMonitor = Provider.of<ScrollMonitor>(context, listen: false);
+    final authProvider = context.watch<AuthProvider>();
+    final postProvider = context.watch<PostProvider>();
+    final user = authProvider.currentUserModel;
+    final userPosts = user == null
+        ? const []
+        : postProvider.posts.where((p) => p.authorId == user.uid).toList();
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
@@ -128,10 +76,11 @@ class Profile extends StatelessWidget {
                     ),
                   ),
                   padding: const EdgeInsets.all(3),
-                  child: CircleAvatar(
+                  child: SafeNetworkAvatar(
+                    imageUrl: user?.profileImageUrl,
                     radius: 52,
                     backgroundColor: colorScheme.secondary,
-                    child: Icon(
+                    fallback: Icon(
                       Icons.person_rounded,
                       color: colorScheme.primary.withValues(alpha: 0.5),
                       size: 56,
@@ -139,81 +88,55 @@ class Profile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                // Username
-                FutureBuilder<String>(
-                  future: _getUsername(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colorScheme.tertiary,
-                        ),
-                      );
-                    } else if (snapshot.hasError) {
-                      return Text(
-                        'Error loading profile',
-                        style: TextStyle(
-                          color: textTheme.bodySmall?.color,
-                          fontSize: 16,
-                        ),
-                      );
-                    } else {
-                      return Text(
-                        snapshot.data ?? 'Unknown User',
-                        style: TextStyle(
-                          color: textTheme.bodyLarge?.color,
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      );
-                    }
-                  },
+                Text(
+                  user?.name ?? 'Loading...',
+                  style: TextStyle(
+                    color: textTheme.bodyLarge?.color,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '@username · Music lover 🎵',
+                  '@${user?.username ?? 'username'} · ${user?.bio ?? 'Music lover'}',
                   style: TextStyle(
                     color: textTheme.bodySmall?.color,
                     fontSize: 13,
                   ),
                 ),
                 const SizedBox(height: 20),
-                // Stats row
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 40),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      _StatItem(count: '248', label: 'Posts'),
-                      _StatDivider(),
-                      _StatItem(count: '1.2K', label: 'Followers'),
-                      _StatDivider(),
-                      _StatItem(count: '384', label: 'Following'),
+                      _StatItem(
+                        count: '${userPosts.length}',
+                        label: 'Posts',
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 20),
-                // Spotify connect button
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 40),
-                  child: OutlinedButton.icon(
-                    onPressed: _spotifyLogin,
-                    icon: const Icon(
-                      CupertinoIcons.music_note_2,
-                      size: 18,
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      CupertinoPageRoute(builder: (_) => const EditProfilePage()),
                     ),
-                    label: const Text('Connect Spotify'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF1DB954),
-                      side: const BorderSide(color: Color(0xFF1DB954)),
+                      foregroundColor: textTheme.bodyLarge?.color,
+                      side: BorderSide(color: colorScheme.secondary),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 24, vertical: 10),
+                      minimumSize: const Size(double.infinity, 38),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                    child: const Text(
+                      'Edit Profile',
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                     ),
                   ),
                 ),
@@ -225,27 +148,44 @@ class Profile extends StatelessWidget {
               ],
             ),
           ),
-          // Grid of posts placeholder
-          SliverGrid(
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                return Container(
-                  margin: const EdgeInsets.all(1),
-                  color: colorScheme.secondary,
-                  child: Image.asset(
-                    'assets/test_pictures/cover_art/${(index % 10) + 1}.jpeg',
-                    fit: BoxFit.cover,
+          if (userPosts.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 48),
+                child: Center(
+                  child: Text(
+                    'No posts yet.',
+                    style: TextStyle(color: textTheme.bodySmall?.color),
                   ),
-                );
-              },
-              childCount: 12,
+                ),
+              ),
+            )
+          else
+            SliverGrid(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final post = userPosts[index];
+                  return Container(
+                    margin: const EdgeInsets.all(1),
+                    color: colorScheme.secondary,
+                    child: SafeNetworkImage(
+                      imageUrl: post.postImageUrl,
+                      fit: BoxFit.cover,
+                      fallback: Image.asset(
+                        'assets/test_pictures/test_post.webp',
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  );
+                },
+                childCount: userPosts.length,
+              ),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 2,
+                mainAxisSpacing: 2,
+              ),
             ),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              crossAxisSpacing: 2,
-              mainAxisSpacing: 2,
-            ),
-          ),
           const SliverPadding(padding: EdgeInsets.only(bottom: 90)),
         ],
       ),
@@ -280,17 +220,6 @@ class _StatItem extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _StatDivider extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 30,
-      color: Theme.of(context).colorScheme.secondary,
     );
   }
 }

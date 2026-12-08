@@ -1,7 +1,12 @@
 import 'dart:ui';
-
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+import 'package:vynt/models/post_model.dart';
+import 'package:vynt/providers/post_provider.dart';
+import 'package:vynt/services/firebase_service.dart';
 
 class AddPostWidget extends StatefulWidget {
   const AddPostWidget({super.key});
@@ -15,6 +20,10 @@ class _AddPostWidgetState extends State<AddPostWidget>
   late AnimationController _slideController;
   late Animation<Offset> _slideAnimation;
   final TextEditingController _captionController = TextEditingController();
+
+  Uint8List? _selectedImageBytes;
+  String? _selectedImageName;
+  bool _isUploading = false;
 
   @override
   void initState() {
@@ -44,14 +53,69 @@ class _AddPostWidgetState extends State<AddPostWidget>
     Navigator.of(context).pop();
   }
 
+  Future<void> _pickImage() async {
+    final picker = ImagePicker();
+    final pickedFile = await picker.pickImage(source: ImageSource.gallery);
+    if (pickedFile != null) {
+      final bytes = await pickedFile.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _selectedImageBytes = bytes;
+        _selectedImageName = pickedFile.name;
+      });
+    }
+  }
+
+  Future<void> _sharePost() async {
+    if (_captionController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a caption')),
+      );
+      return;
+    }
+
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    setState(() {
+      _isUploading = true;
+    });
+
+    String? imageUrl;
+    if (_selectedImageBytes != null) {
+      imageUrl = await FirebaseService().uploadImageBytes(
+        _selectedImageBytes!,
+        _selectedImageName ?? 'post.jpg',
+        'post_images',
+      );
+    }
+
+    final newPost = PostModel(
+      id: '',
+      authorId: uid,
+      caption: _captionController.text.trim(),
+      postImageUrl: imageUrl,
+      coverArtUrl: null,
+    );
+
+    if (mounted) {
+      await context.read<PostProvider>().addPost(newPost);
+      if (!mounted) return;
+      setState(() {
+        _isUploading = false;
+      });
+      HapticFeedback.mediumImpact();
+      _dismiss();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
     return GestureDetector(
-      // Dismiss when tapping the backdrop
-      onTap: _dismiss,
+      onTap: _isUploading ? null : _dismiss,
       behavior: HitTestBehavior.opaque,
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0),
@@ -65,7 +129,6 @@ class _AddPostWidgetState extends State<AddPostWidget>
           child: SlideTransition(
             position: _slideAnimation,
             child: GestureDetector(
-              // Prevent dismissal when tapping inside the sheet
               onTap: () {},
               child: Container(
                 decoration: BoxDecoration(
@@ -84,7 +147,6 @@ class _AddPostWidgetState extends State<AddPostWidget>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Handle bar
                       Container(
                         width: 40,
                         height: 4,
@@ -94,7 +156,6 @@ class _AddPostWidgetState extends State<AddPostWidget>
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                      // Title
                       Text(
                         'New Post',
                         style: TextStyle(
@@ -104,41 +165,45 @@ class _AddPostWidgetState extends State<AddPostWidget>
                         ),
                       ),
                       const SizedBox(height: 20),
-                      // Vinyl art preview
-                      Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Image.asset(
-                            'assets/arts/vinyl_art.png',
-                            width: 180,
-                            height: 250,
+
+                      // Image Picker / Preview
+                      GestureDetector(
+                        onTap: _pickImage,
+                        child: Container(
+                          height: 150,
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: colorScheme.secondary.withValues(alpha: 0.3),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: colorScheme.secondary,
+                              width: 1,
+                            ),
                           ),
-                          Image.asset(
-                            'assets/arts/cover_art.png',
-                            width: 165,
-                            height: 250,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      // Choose music label
-                      TextButton.icon(
-                        onPressed: () {},
-                        icon: Icon(
-                          Icons.music_note_rounded,
-                          color: colorScheme.tertiary,
-                          size: 18,
+                          child: _selectedImageBytes != null
+                              ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: Image.memory(
+                                    _selectedImageBytes!,
+                                    fit: BoxFit.cover,
+                                  ),
+                                )
+                              : Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.add_a_photo, color: colorScheme.primary, size: 40),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Add Photo',
+                                      style: TextStyle(color: textTheme.bodyMedium?.color),
+                                    ),
+                                  ],
+                                ),
                         ),
-                        label: Text(
-                          'Choose a track',
-                          style: TextStyle(
-                            color: colorScheme.tertiary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
                       ),
-                      const SizedBox(height: 12),
-                      // Caption field
+
+                      const SizedBox(height: 16),
+
                       TextField(
                         controller: _captionController,
                         maxLines: 3,
@@ -160,32 +225,39 @@ class _AddPostWidgetState extends State<AddPostWidget>
                           ),
                         ),
                       ),
+
                       const SizedBox(height: 16),
-                      // Post button
+
                       SizedBox(
                         width: double.infinity,
+                        height: 50,
                         child: ElevatedButton(
-                          onPressed: () {
-                            HapticFeedback.mediumImpact();
-                            _dismiss();
-                          },
+                          onPressed: _isUploading ? null : _sharePost,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: colorScheme.primary,
                             foregroundColor: colorScheme.onPrimary,
                             elevation: 0,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
                             ),
                           ),
-                          child: Text(
-                            'Share Post',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                              color: colorScheme.secondary,
-                            ),
-                          ),
+                          child: _isUploading
+                              ? SizedBox(
+                                  height: 24,
+                                  width: 24,
+                                  child: CircularProgressIndicator(
+                                    color: colorScheme.secondary,
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(
+                                  'Share Post',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                    color: colorScheme.secondary,
+                                  ),
+                                ),
                         ),
                       ),
                     ],

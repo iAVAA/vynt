@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 
 class ApplicationBar extends StatelessWidget {
   final String title;
@@ -27,26 +27,7 @@ class ApplicationBar extends StatelessWidget {
         title: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Material(
-              color: Colors.transparent,
-              child: IconButton(
-                icon: Icon(
-                  CupertinoIcons.headphones,
-                  color: Theme.of(context).iconTheme.color,
-                  size: 25,
-                ),
-                onPressed: () {
-                  pageController.animateToPage(
-                    0,
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeInOut,
-                  );
-                },
-                splashColor: Colors.transparent,
-                highlightColor: Colors.transparent,
-                hoverColor: Colors.transparent,
-              ),
-            ),
+            const SizedBox(width: 48),
             GestureDetector(
               onTap: () {
                 scrollController.animateTo(
@@ -73,7 +54,8 @@ class ApplicationBar extends StatelessWidget {
                   size: 25,
                 ),
                 onPressed: () {
-                  pageController.nextPage(
+                  pageController.animateToPage(
+                    1,
                     duration: const Duration(milliseconds: 300),
                     curve: Curves.easeInOut,
                   );
@@ -82,7 +64,7 @@ class ApplicationBar extends StatelessWidget {
                 highlightColor: Colors.transparent,
                 hoverColor: Colors.transparent,
               ),
-            )
+            ),
           ],
         ),
         collapseMode: CollapseMode.parallax,

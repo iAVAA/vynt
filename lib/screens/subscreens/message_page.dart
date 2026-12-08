@@ -5,11 +5,26 @@ import 'package:provider/provider.dart';
 
 import 'package:vynt/providers/chat_provider.dart';
 import 'package:vynt/screens/subscreens/chat_page.dart';
+import 'package:vynt/widgets/common/safe_network_image.dart';
 
-class MessagePage extends StatelessWidget {
+class MessagePage extends StatefulWidget {
   final PageController pageController;
 
   const MessagePage({super.key, required this.pageController});
+
+  @override
+  State<MessagePage> createState() => _MessagePageState();
+}
+
+class _MessagePageState extends State<MessagePage> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   void _showNewChatSheet(BuildContext context) {
     showModalBottomSheet(
@@ -27,7 +42,12 @@ class MessagePage extends StatelessWidget {
               return const Center(child: CircularProgressIndicator());
             }
             if (!snapshot.hasData || snapshot.data!.isEmpty) {
-              return Center(child: Text('No users found.', style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color)));
+              return Center(
+                child: Text(
+                  'No users found.',
+                  style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color),
+                ),
+              );
             }
 
             final users = snapshot.data!;
@@ -49,31 +69,59 @@ class MessagePage extends StatelessWidget {
                     itemCount: users.length,
                     itemBuilder: (context, index) {
                       final user = users[index];
+                      final displayName = user['name'] ?? 'Unknown';
+                      final username =
+                          user['username'] != null ? '@${user['username']}' : '';
+                      final profileImageUrl = user['profileImageUrl'] as String?;
                       return ListTile(
-                        leading: CircleAvatar(
+                        leading: SafeNetworkAvatar(
+                          imageUrl: profileImageUrl,
+                          radius: 22,
                           backgroundColor: Theme.of(context).colorScheme.primary,
-                          child: Text(user['name']?[0]?.toUpperCase() ?? '?'),
+                          fallback: Text(
+                            displayName.isNotEmpty
+                                ? displayName[0].toUpperCase()
+                                : '?',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
-                        title: Text(user['name'] ?? 'Unknown User', style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color)),
-                        subtitle: Text(user['email'] ?? '', style: TextStyle(color: Theme.of(context).textTheme.bodySmall?.color)),
+                        title: Text(
+                          displayName,
+                          style: TextStyle(
+                            color: Theme.of(context).textTheme.bodyLarge?.color,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: username.isNotEmpty
+                            ? Text(
+                                username,
+                                style: TextStyle(
+                                  color: Theme.of(context).textTheme.bodySmall?.color,
+                                ),
+                              )
+                            : null,
                         onTap: () async {
                           Navigator.pop(context);
                           try {
-                            final chatId = await chatProvider.getOrCreateChat(user['uid']);
+                            final chatId =
+                                await chatProvider.getOrCreateChat(user['uid']);
                             if (context.mounted) {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
                                   builder: (context) => ChatPage(
                                     chatId: chatId,
-                                    otherUserName: user['name'] ?? 'Unknown',
+                                    otherUserName: displayName,
                                     otherUserId: user['uid'],
                                   ),
                                 ),
                               );
                             }
                           } catch (e) {
-                            debugPrint("Error creating chat: $e");
+                            debugPrint('Error creating chat: $e');
                           }
                         },
                       );
@@ -106,8 +154,8 @@ class MessagePage extends StatelessWidget {
           hoverColor: Colors.transparent,
           icon: Icon(CupertinoIcons.back, color: textTheme.bodyLarge?.color),
           onPressed: () {
-            pageController.animateToPage(
-              1,
+            widget.pageController.animateToPage(
+              0,
               duration: const Duration(milliseconds: 300),
               curve: Curves.easeInOut,
             );
@@ -128,17 +176,6 @@ class MessagePage extends StatelessWidget {
             highlightColor: Colors.transparent,
             hoverColor: Colors.transparent,
             icon: Icon(
-              Icons.more_horiz,
-              color: textTheme.bodyLarge?.color,
-              size: 25,
-            ),
-            onPressed: () {},
-          ),
-          IconButton(
-            splashColor: Colors.transparent,
-            highlightColor: Colors.transparent,
-            hoverColor: Colors.transparent,
-            icon: Icon(
               CupertinoIcons.pencil,
               color: textTheme.bodyLarge?.color,
               size: 23,
@@ -152,6 +189,8 @@ class MessagePage extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
             child: CupertinoSearchTextField(
+              controller: _searchController,
+              onChanged: (val) => setState(() => _searchQuery = val.trim().toLowerCase()),
               backgroundColor: colorScheme.secondary,
               borderRadius: BorderRadius.circular(12),
               placeholder: 'Search',
@@ -169,6 +208,15 @@ class MessagePage extends StatelessWidget {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
                 }
+                if (snapshot.hasError) {
+                  debugPrint('Chat list error: ${snapshot.error}');
+                  return Center(
+                    child: Text(
+                      'Error loading chats.',
+                      style: TextStyle(color: textTheme.bodyMedium?.color),
+                    ),
+                  );
+                }
                 if (!snapshot.hasData || snapshot.data!.isEmpty) {
                   return Center(
                     child: Text(
@@ -183,7 +231,11 @@ class MessagePage extends StatelessWidget {
                   itemCount: chats.length,
                   itemBuilder: (context, index) {
                     final chat = chats[index];
-                    return _ChatTile(chat: chat, currentUserId: chatProvider.currentUserId!);
+                    return _ChatTile(
+                      chat: chat,
+                      currentUserId: chatProvider.currentUserId!,
+                      searchQuery: _searchQuery,
+                    );
                   },
                 );
               },
@@ -198,8 +250,13 @@ class MessagePage extends StatelessWidget {
 class _ChatTile extends StatefulWidget {
   final Map<String, dynamic> chat;
   final String currentUserId;
+  final String searchQuery;
 
-  const _ChatTile({required this.chat, required this.currentUserId});
+  const _ChatTile({
+    required this.chat,
+    required this.currentUserId,
+    required this.searchQuery,
+  });
 
   @override
   State<_ChatTile> createState() => _ChatTileState();
@@ -216,16 +273,24 @@ class _ChatTileState extends State<_ChatTile> {
   }
 
   Future<void> _fetchOtherUser() async {
-    List<dynamic> users = widget.chat['users'] ?? [];
-    String? otherUserId = users.firstWhere((id) => id != widget.currentUserId, orElse: () => null);
+    final List<dynamic> users = widget.chat['users'] ?? [];
+    final String? otherUserId = users.firstWhere(
+      (id) => id != widget.currentUserId,
+      orElse: () => null,
+    );
     if (otherUserId != null) {
-      final doc = await FirebaseFirestore.instance.collection('users').doc(otherUserId).get();
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(otherUserId)
+          .get();
+      if (!mounted) return;
       if (doc.exists) {
         setState(() {
           otherUser = doc.data();
         });
       }
     }
+    if (!mounted) return;
     setState(() {
       isLoading = false;
     });
@@ -234,8 +299,7 @@ class _ChatTileState extends State<_ChatTile> {
   String _formatTime(Timestamp? timestamp) {
     if (timestamp == null) return '';
     final date = timestamp.toDate();
-    final now = DateTime.now();
-    final diff = now.difference(date);
+    final diff = DateTime.now().difference(date);
     if (diff.inDays > 0) return '${diff.inDays}d';
     if (diff.inHours > 0) return '${diff.inHours}h';
     if (diff.inMinutes > 0) return '${diff.inMinutes}m';
@@ -246,27 +310,32 @@ class _ChatTileState extends State<_ChatTile> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final scaffoldColor = Theme.of(context).scaffoldBackgroundColor;
 
     if (isLoading) {
       return const Padding(
         padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: SizedBox(height: 52, child: Center(child: CircularProgressIndicator())),
+        child: SizedBox(
+          height: 52,
+          child: Center(child: CircularProgressIndicator()),
+        ),
       );
     }
 
     final name = otherUser?['name'] ?? 'Unknown';
-    final avatar = otherUser?['avatar']; 
+    final username = otherUser?['username'] as String?;
+    final profileImageUrl = otherUser?['profileImageUrl'] as String?;
     final lastMessageData = widget.chat['lastMessage'];
     final lastMessageText = lastMessageData?['text'] ?? 'No messages yet';
-    
-    // For now we assume no unread counter logic is implemented backend-side, so we hide it.
-    final hasUnread = false;
-    
-    // Get timestamp from last message or chat updated time
+
+    if (widget.searchQuery.isNotEmpty) {
+      final matches = name.toLowerCase().contains(widget.searchQuery) ||
+          (username ?? '').toLowerCase().contains(widget.searchQuery) ||
+          lastMessageText.toLowerCase().contains(widget.searchQuery);
+      if (!matches) return const SizedBox.shrink();
+    }
+
     Timestamp? timestamp;
     if (lastMessageData != null && lastMessageData['createdAt'] != null) {
-      // In chat provider we saved createdAt as int milliseconds. 
       final ms = lastMessageData['createdAt'] as int;
       timestamp = Timestamp.fromMillisecondsSinceEpoch(ms);
     } else {
@@ -295,33 +364,50 @@ class _ChatTileState extends State<_ChatTile> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             children: [
-              // Avatar
-              CircleAvatar(
-                backgroundColor: colorScheme.primary,
+              SafeNetworkAvatar(
+                imageUrl: profileImageUrl,
                 radius: 26,
-                backgroundImage: avatar != null ? AssetImage(avatar) : null,
-                child: avatar == null ? Text(name[0].toUpperCase()) : null,
+                backgroundColor: colorScheme.primary,
+                fallback: Text(
+                  name.isNotEmpty ? name[0].toUpperCase() : '?',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
               const SizedBox(width: 14),
-              // Name + message
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      name,
-                      style: TextStyle(
-                        color: textTheme.bodyLarge?.color,
-                        fontWeight: hasUnread ? FontWeight.bold : FontWeight.w500,
-                        fontSize: 15,
-                      ),
+                    Row(
+                      children: [
+                        Text(
+                          name,
+                          style: TextStyle(
+                            color: textTheme.bodyLarge?.color,
+                            fontWeight: FontWeight.w500,
+                            fontSize: 15,
+                          ),
+                        ),
+                        if (username != null && username.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '@$username',
+                            style: TextStyle(
+                              color: textTheme.bodySmall?.color,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
                       lastMessageText,
                       style: TextStyle(
-                        color: hasUnread ? textTheme.bodyMedium?.color : textTheme.bodySmall?.color,
-                        fontWeight: hasUnread ? FontWeight.w500 : FontWeight.normal,
+                        color: textTheme.bodySmall?.color,
                         fontSize: 13,
                       ),
                       maxLines: 1,
@@ -331,21 +417,12 @@ class _ChatTileState extends State<_ChatTile> {
                 ),
               ),
               const SizedBox(width: 8),
-              // Time + badge
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    timeStr,
-                    style: TextStyle(
-                      color: hasUnread ? colorScheme.tertiary : textTheme.bodySmall?.color,
-                      fontSize: 12,
-                      fontWeight: hasUnread ? FontWeight.w600 : FontWeight.normal,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
+              Text(
+                timeStr,
+                style: TextStyle(
+                  color: textTheme.bodySmall?.color,
+                  fontSize: 12,
+                ),
               ),
             ],
           ),

@@ -1,10 +1,11 @@
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 import 'package:vynt/controllers/theme_controller.dart';
+import 'package:vynt/providers/auth_provider.dart';
 import 'package:vynt/providers/post_provider.dart';
 import 'package:vynt/providers/chat_provider.dart';
 import 'package:vynt/screens/login_pages/main_login_page.dart';
@@ -40,6 +41,7 @@ Future main() async {
       providers: [
         ChangeNotifierProvider(create: (_) => ScrollMonitor()),
         ChangeNotifierProvider(create: (_) => ThemeController()),
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => PostProvider()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
       ],
@@ -53,10 +55,10 @@ class Main extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brightness = MediaQuery.platformBrightnessOf(context);
+    final themeController =
+        Provider.of<ThemeController>(context, listen: false);
     Future.microtask(() {
-      final brightness = MediaQuery.of(context).platformBrightness;
-      final themeController =
-          Provider.of<ThemeController>(context, listen: false);
       themeController.setThemeMode(brightness);
     });
 

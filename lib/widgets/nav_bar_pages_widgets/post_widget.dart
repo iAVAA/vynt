@@ -1,52 +1,67 @@
 import 'dart:ui';
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-
-import 'package:pull_down_button/pull_down_button.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:vynt/controllers/animation_controller.dart';
+import 'package:vynt/models/post_model.dart';
 import 'package:vynt/providers/post_provider.dart';
+import 'package:vynt/widgets/common/safe_network_image.dart';
 
 class PostWidget extends StatefulWidget {
-  final int index;
+  final PostModel post;
 
-  const PostWidget({required this.index, super.key});
+  const PostWidget({required this.post, super.key});
 
   @override
-  _PostWidgetState createState() => _PostWidgetState();
+  State<PostWidget> createState() => _PostWidgetState();
 }
 
 class _PostWidgetState extends State<PostWidget> {
   void _handleDoubleTapLike() {
-    final postProvider = Provider.of<PostProvider>(context, listen: false);
-    postProvider.likePost(widget.index);
+    Provider.of<PostProvider>(context, listen: false).likePost(widget.post.id);
   }
 
   void _handleLikeToggle() {
-    final postProvider = Provider.of<PostProvider>(context, listen: false);
-    postProvider.toggleLike(widget.index);
+    Provider.of<PostProvider>(context, listen: false).toggleLike(widget.post.id);
+  }
+
+  void _handleShare() {
+    final author = widget.post.authorUsername ?? 'Someone';
+    final caption = widget.post.caption;
+    Share.share('$author on Vynt: $caption', subject: 'Vynt Post');
+  }
+
+  String _formatTimestamp(DateTime? createdAt) {
+    if (createdAt == null) return 'Just now';
+    final diff = DateTime.now().difference(createdAt);
+    if (diff.inDays > 7) {
+      return '${createdAt.day}/${createdAt.month}/${createdAt.year}';
+    }
+    if (diff.inDays > 0) return '${diff.inDays}d ago';
+    if (diff.inHours > 0) return '${diff.inHours}h ago';
+    if (diff.inMinutes > 0) return '${diff.inMinutes}m ago';
+    return 'Just now';
   }
 
   @override
   Widget build(BuildContext context) {
     return Consumer<PostProvider>(
       builder: (context, postProvider, child) {
-        final isLiked = postProvider.isPostLiked(widget.index);
-        final likeCount = postProvider.getPostLikeCount(widget.index);
+        final isLiked = postProvider.isPostLiked(widget.post.id);
+        final likeCount = widget.post.likeCount;
 
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              UserInfoRow(index: widget.index),
+              UserInfoRow(post: widget.post),
               const SizedBox(height: 10),
               PostImage(
-                index: widget.index,
+                post: widget.post,
                 isLiked: isLiked,
                 onDoubleTapLike: _handleDoubleTapLike,
               ),
@@ -55,35 +70,14 @@ class _PostWidgetState extends State<PostWidget> {
                 isLiked: isLiked,
                 likeCount: likeCount,
                 onLikeToggle: _handleLikeToggle,
+                onShare: _handleShare,
               ),
               const SizedBox(height: 4),
               RichText(
                 text: TextSpan(
                   children: [
                     TextSpan(
-                      text: 'user_x ',
-                      style: TextStyle(
-                        color: Theme.of(context).textTheme.bodyMedium?.color,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                    TextSpan(
-                      text: 'and others liked this',
-                      style: TextStyle(
-                        color: Theme.of(context).textTheme.bodySmall?.color,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 4),
-              RichText(
-                text: TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'user_${widget.index} ',
+                      text: '${widget.post.authorUsername ?? 'User'} ',
                       style: TextStyle(
                         color: Theme.of(context).textTheme.bodyLarge?.color,
                         fontWeight: FontWeight.bold,
@@ -91,7 +85,7 @@ class _PostWidgetState extends State<PostWidget> {
                       ),
                     ),
                     TextSpan(
-                      text: 'Sample caption for post #${widget.index} 🎵',
+                      text: widget.post.caption,
                       style: TextStyle(
                         color: Theme.of(context).textTheme.bodyMedium?.color,
                         fontSize: 13,
@@ -102,23 +96,22 @@ class _PostWidgetState extends State<PostWidget> {
               ),
               const SizedBox(height: 4),
               Text(
-                'View all 10 comments',
+                _formatTimestamp(widget.post.createdAt),
                 style: TextStyle(
-                  color: Theme.of(context).textTheme.bodySmall?.color,
-                  fontSize: 12,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                '01/01/2022',
-                style: TextStyle(
-                  color: Theme.of(context).textTheme.bodySmall?.color?.withValues(alpha: 0.6),
+                  color: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.color
+                      ?.withValues(alpha: 0.6),
                   fontSize: 11,
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
               Divider(
-                color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.5),
+                color: Theme.of(context)
+                    .colorScheme
+                    .secondary
+                    .withValues(alpha: 0.5),
                 thickness: 0.5,
               ),
             ],
@@ -130,12 +123,13 @@ class _PostWidgetState extends State<PostWidget> {
 }
 
 class UserInfoRow extends StatelessWidget {
-  final int index;
+  final PostModel post;
 
-  const UserInfoRow({required this.index, super.key});
+  const UserInfoRow({required this.post, super.key});
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         Container(
@@ -143,17 +137,24 @@ class UserInfoRow extends StatelessWidget {
             shape: BoxShape.circle,
             gradient: LinearGradient(
               colors: [
-                Theme.of(context).colorScheme.tertiary,
-                Theme.of(context).colorScheme.primary,
+                colorScheme.tertiary,
+                colorScheme.primary,
               ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
           ),
           padding: const EdgeInsets.all(2),
-          child: const CircleAvatar(
-            backgroundImage: AssetImage('assets/test_pictures/test_post.webp'),
+          child: SafeNetworkAvatar(
+            imageUrl: post.authorProfileImageUrl,
             radius: 18,
+            backgroundColor: colorScheme.secondary,
+            fallback: Image.asset(
+              'assets/test_pictures/test_post.webp',
+              width: 36,
+              height: 36,
+              fit: BoxFit.cover,
+            ),
           ),
         ),
         const SizedBox(width: 10),
@@ -161,7 +162,7 @@ class UserInfoRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'user_$index',
+              post.authorUsername ?? 'User',
               style: TextStyle(
                 color: Theme.of(context).textTheme.bodyLarge?.color,
                 fontWeight: FontWeight.bold,
@@ -169,7 +170,7 @@ class UserInfoRow extends StatelessWidget {
               ),
             ),
             Text(
-              'Listening now 🎵',
+              'Listening now',
               style: TextStyle(
                 color: Theme.of(context).textTheme.bodySmall?.color,
                 fontSize: 11,
@@ -177,60 +178,25 @@ class UserInfoRow extends StatelessWidget {
             ),
           ],
         ),
-        const Spacer(),
-        PullDownButton(
-          itemBuilder: (context) => [
-            PullDownMenuItem(
-              title: 'Show Profile',
-              onTap: () {},
-              icon: CupertinoIcons.profile_circled,
-            ),
-            PullDownMenuItem(
-              title: 'Save to your library',
-              onTap: () {},
-              icon: CupertinoIcons.music_albums,
-            ),
-            PullDownMenuItem(
-              title: 'Share',
-              onTap: () {
-                Share.share(
-                  'Check out this post on Vynt!',
-                  subject: 'Vynt Post',
-                );
-              },
-              icon: CupertinoIcons.share,
-            ),
-          ],
-          buttonBuilder: (context, showMenu) => IconButton(
-            icon: Icon(
-              Icons.more_horiz,
-              color: Theme.of(context).iconTheme.color,
-            ),
-            onPressed: showMenu,
-            highlightColor: Colors.transparent,
-            hoverColor: Colors.transparent,
-            splashColor: Colors.transparent,
-          ),
-        ),
       ],
     );
   }
 }
 
 class PostImage extends StatefulWidget {
-  final int index;
+  final PostModel post;
   final bool isLiked;
   final VoidCallback onDoubleTapLike;
 
   const PostImage({
-    required this.index,
+    required this.post,
     required this.onDoubleTapLike,
     required this.isLiked,
     super.key,
   });
 
   @override
-  _PostImageState createState() => _PostImageState();
+  State<PostImage> createState() => _PostImageState();
 }
 
 class _PostImageState extends State<PostImage> with TickerProviderStateMixin {
@@ -251,7 +217,6 @@ class _PostImageState extends State<PostImage> with TickerProviderStateMixin {
 
     _transformationController = TransformationController();
 
-    // Zoom-back animation after pinch
     _zoomAnimationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 200),
@@ -259,13 +224,11 @@ class _PostImageState extends State<PostImage> with TickerProviderStateMixin {
         _transformationController.value = _zoomAnimation!.value;
       });
 
-    // Heart scale animation
     _heartAnimationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 700),
     );
 
-    // Heart opacity animation
     _heartOpacityController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 700),
@@ -281,12 +244,10 @@ class _PostImageState extends State<PostImage> with TickerProviderStateMixin {
       curve: Curves.easeOut,
     ))
       ..addStatusListener((status) {
-        if (status == AnimationStatus.completed) {
-          if (mounted) {
-            setState(() {
-              _showHeartOverlay = false;
-            });
-          }
+        if (status == AnimationStatus.completed && mounted) {
+          setState(() {
+            _showHeartOverlay = false;
+          });
         }
       });
 
@@ -323,19 +284,14 @@ class _PostImageState extends State<PostImage> with TickerProviderStateMixin {
   }
 
   void _handleDoubleTap(TapDownDetails details) {
-    // Haptic feedback
     HapticFeedback.mediumImpact();
-
-    // Trigger the like
     widget.onDoubleTapLike();
 
-    // Show the heart overlay at the tap position
     setState(() {
       _showHeartOverlay = true;
       _heartPosition = details.localPosition;
     });
 
-    // Play animations
     _heartAnimationController.forward(from: 0.0);
     _heartOpacityController.forward(from: 0.0);
   }
@@ -346,7 +302,7 @@ class _PostImageState extends State<PostImage> with TickerProviderStateMixin {
       borderRadius: BorderRadius.circular(12),
       child: GestureDetector(
         onDoubleTapDown: _handleDoubleTap,
-        onDoubleTap: () {}, // Required for onDoubleTapDown to fire
+        onDoubleTap: () {},
         child: Stack(
           children: [
             // Main interactive image
@@ -355,11 +311,18 @@ class _PostImageState extends State<PostImage> with TickerProviderStateMixin {
               onInteractionEnd: _onInteractionEnd,
               minScale: 1.0,
               maxScale: 4.0,
-              child: Container(
+              child: SizedBox(
                 height: 300,
-                decoration: const BoxDecoration(
-                  image: DecorationImage(
-                    image: AssetImage('assets/test_pictures/test_post.webp'),
+                width: double.infinity,
+                child: SafeNetworkImage(
+                  imageUrl: widget.post.postImageUrl,
+                  height: 300,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  fallback: Image.asset(
+                    'assets/test_pictures/test_post.webp',
+                    height: 300,
+                    width: double.infinity,
                     fit: BoxFit.cover,
                   ),
                 ),
@@ -402,11 +365,17 @@ class _PostImageState extends State<PostImage> with TickerProviderStateMixin {
                             bottom: 80,
                             right: 58,
                             child: ClipOval(
-                              child: Image.asset(
-                                'assets/test_pictures/cover_art/${widget.index}.jpeg',
+                              child: SafeNetworkImage(
+                                imageUrl: widget.post.coverArtUrl,
                                 width: 32,
                                 height: 32,
                                 fit: BoxFit.cover,
+                                fallback: Image.asset(
+                                  'assets/test_pictures/cover_art/1.jpeg',
+                                  width: 32,
+                                  height: 32,
+                                  fit: BoxFit.cover,
+                                ),
                               ),
                             ),
                           ),
@@ -420,10 +389,17 @@ class _PostImageState extends State<PostImage> with TickerProviderStateMixin {
                             bottom: 50,
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(2),
-                              child: Image.asset(
-                                'assets/test_pictures/cover_art/${widget.index}.jpeg',
+                              child: SafeNetworkImage(
+                                imageUrl: widget.post.coverArtUrl,
                                 width: 93,
                                 height: 93,
+                                fit: BoxFit.cover,
+                                fallback: Image.asset(
+                                  'assets/test_pictures/cover_art/1.jpeg',
+                                  width: 93,
+                                  height: 93,
+                                  fit: BoxFit.cover,
+                                ),
                               ),
                             ),
                           ),
@@ -479,16 +455,18 @@ class PostActions extends StatefulWidget {
   final bool isLiked;
   final int likeCount;
   final VoidCallback onLikeToggle;
+  final VoidCallback onShare;
 
   const PostActions({
     required this.isLiked,
     required this.likeCount,
     required this.onLikeToggle,
+    required this.onShare,
     super.key,
   });
 
   @override
-  _PostActionsState createState() => _PostActionsState();
+  State<PostActions> createState() => _PostActionsState();
 }
 
 class _PostActionsState extends State<PostActions>
@@ -498,16 +476,13 @@ class _PostActionsState extends State<PostActions>
   late AnimationController _likeCountController;
   late Animation<Offset> _likeCountAnimation;
 
-
   @override
   void initState() {
     super.initState();
     _iconAnimationController = IconAnimationController(vsync: this);
     _iconAnimationController.initLikeAnimation();
     _iconAnimationController.initBookmarkAnimation();
-    _iconAnimationController.initRotationAnimation();
 
-    // Counter slide animation
     _likeCountController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 200),
@@ -624,38 +599,13 @@ class _PostActionsState extends State<PostActions>
           ),
           const SizedBox(width: 4),
 
-          // Comment Button
-          GestureDetector(
-            onTap: () {},
-            behavior: HitTestBehavior.opaque,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Icon(CupertinoIcons.chat_bubble, color: iconColor, size: 24),
-                  const SizedBox(width: 6),
-                  Text(_formatNumber(1231), style: textStyle),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-
           // Share Button
           GestureDetector(
-            onTap: () {},
+            onTap: widget.onShare,
             behavior: HitTestBehavior.opaque,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Icon(CupertinoIcons.paperplane, color: iconColor, size: 24),
-                  const SizedBox(width: 6),
-                  Text(_formatNumber(12000), style: textStyle),
-                ],
-              ),
+              child: Icon(CupertinoIcons.paperplane, color: iconColor, size: 24),
             ),
           ),
 

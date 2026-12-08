@@ -1,18 +1,25 @@
+import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_chat_types/flutter_chat_types.dart' as types;
 
 class ChatProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseStorage _storage = FirebaseStorage.instance;
 
   String? get currentUserId => _auth.currentUser?.uid;
 
-  /// Stream of all registered users except the current one (for starting new chats)
+  // ---------------------------------------------------------------------------
+  // Users
+  // ---------------------------------------------------------------------------
+
   Stream<List<Map<String, dynamic>>> getUsersStream() {
     if (currentUserId == null) return const Stream.empty();
-    
+
     return _firestore.collection('users').snapshots().map((snapshot) {
       return snapshot.docs
           .where((doc) => doc.id != currentUserId)
@@ -21,25 +28,45 @@ class ChatProvider extends ChangeNotifier {
     });
   }
 
-  /// Stream of chats where the current user is a participant
+  // ---------------------------------------------------------------------------
+  // Chats list
+  // ---------------------------------------------------------------------------
+
   Stream<List<Map<String, dynamic>>> getChatsStream() {
     if (currentUserId == null) return const Stream.empty();
 
     return _firestore
         .collection('chats')
         .where('users', arrayContains: currentUserId)
-        .orderBy('updatedAt', descending: true)
+        // Removed orderBy to avoid requiring a composite index in Firestore.
+        // Sorting is done in Dart instead.
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map((doc) {
+      final chats = snapshot.docs.map((doc) {
         final data = doc.data();
         data['id'] = doc.id;
         return data;
       }).toList();
+
+      // Sort descending by updatedAt
+      chats.sort((a, b) {
+        final t1 = a['updatedAt'] as Timestamp?;
+        final t2 = b['updatedAt'] as Timestamp?;
+        // Local pending writes might have null updatedAt; treat them as most recent
+        if (t1 == null && t2 == null) return 0;
+        if (t1 == null) return -1;
+        if (t2 == null) return 1;
+        return t2.compareTo(t1);
+      });
+
+      return chats;
     });
   }
 
-  /// Stream of messages for a specific chat
+  // ---------------------------------------------------------------------------
+  // Messages stream — handles text, audio, image, file types
+  // ---------------------------------------------------------------------------
+
   Stream<List<types.Message>> getMessagesStream(String chatId) {
     return _firestore
         .collection('chats')
@@ -49,61 +76,228 @@ class ChatProvider extends ChangeNotifier {
         .snapshots()
         .map((snapshot) {
       return snapshot.docs.map((doc) {
-        final data = doc.data();
-        
-        return types.TextMessage(
-          id: doc.id,
-          author: types.User(id: data['authorId']),
-          createdAt: data['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
-          text: data['text'] ?? '',
-        );
+        return _docToMessage(doc.id, doc.data());
       }).toList();
     });
   }
 
-  /// Send a text message
+  types.Message _docToMessage(String id, Map<String, dynamic> data) {
+    final author = types.User(id: data['authorId'] as String? ?? '');
+    final createdAt =
+        data['createdAt'] as int? ?? DateTime.now().millisecondsSinceEpoch;
+    final type = data['type'] as String? ?? 'text';
+
+    switch (type) {
+      case 'audio':
+        return types.AudioMessage(
+          id: id,
+          author: author,
+          createdAt: createdAt,
+          name: data['name'] as String? ?? 'voice_message.m4a',
+          size: data['size'] as int? ?? 0,
+          uri: data['uri'] as String? ?? '',
+          duration:
+              Duration(milliseconds: data['durationMs'] as int? ?? 0),
+        );
+
+      case 'image':
+        return types.ImageMessage(
+          id: id,
+          author: author,
+          createdAt: createdAt,
+          name: data['name'] as String? ?? 'image.jpg',
+          size: data['size'] as int? ?? 0,
+          uri: data['uri'] as String? ?? '',
+          height: (data['height'] as num?)?.toDouble(),
+          width: (data['width'] as num?)?.toDouble(),
+        );
+
+      case 'file':
+        return types.FileMessage(
+          id: id,
+          author: author,
+          createdAt: createdAt,
+          name: data['name'] as String? ?? 'file',
+          size: data['size'] as int? ?? 0,
+          uri: data['uri'] as String? ?? '',
+          mimeType: data['mimeType'] as String?,
+        );
+
+      default: // 'text'
+        return types.TextMessage(
+          id: id,
+          author: author,
+          createdAt: createdAt,
+          text: data['text'] as String? ?? '',
+        );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Send text
+  // ---------------------------------------------------------------------------
+
   Future<void> sendMessage(String chatId, String text) async {
     if (currentUserId == null) return;
-    
+
+    final createdAt = DateTime.now().millisecondsSinceEpoch;
     final messageData = {
       'authorId': currentUserId,
-      'createdAt': DateTime.now().millisecondsSinceEpoch,
+      'createdAt': createdAt,
       'text': text,
       'type': 'text',
     };
 
-    // Add to messages subcollection
     await _firestore
         .collection('chats')
         .doc(chatId)
         .collection('messages')
         .add(messageData);
 
-    // Update parent chat's last message
     await _firestore.collection('chats').doc(chatId).update({
-      'lastMessage': messageData,
+      'lastMessage': {'text': text, 'createdAt': createdAt},
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 
-  /// Gets an existing chat room or creates a new one between current user and [otherUserId]
-  Future<String> getOrCreateChat(String otherUserId) async {
-    if (currentUserId == null) throw Exception("User not logged in");
+  // ---------------------------------------------------------------------------
+  // Send audio
+  // ---------------------------------------------------------------------------
 
-    // Check if a chat already exists
+  Future<void> sendAudioMessage(
+      String chatId, String localPath, int durationMs) async {
+    if (currentUserId == null) return;
+
+    final file = File(localPath);
+    final size = await file.length();
+    final fileName =
+        'voice_${currentUserId}_${DateTime.now().millisecondsSinceEpoch}.m4a';
+
+    final ref = _storage.ref().child('chats/$chatId/audio/$fileName');
+    await ref.putFile(file,
+        SettableMetadata(contentType: 'audio/mp4'));
+    final uri = await ref.getDownloadURL();
+
+    final createdAt = DateTime.now().millisecondsSinceEpoch;
+    final messageData = {
+      'authorId': currentUserId,
+      'createdAt': createdAt,
+      'type': 'audio',
+      'name': fileName,
+      'size': size,
+      'uri': uri,
+      'durationMs': durationMs,
+    };
+
+    await _firestore
+        .collection('chats')
+        .doc(chatId)
+        .collection('messages')
+        .add(messageData);
+
+    await _firestore.collection('chats').doc(chatId).update({
+      'lastMessage': {'text': '🎤 Messaggio vocale', 'createdAt': createdAt},
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Send image
+  // ---------------------------------------------------------------------------
+
+  Future<void> sendImageMessage(String chatId, String localPath) async {
+    if (currentUserId == null) return;
+
+    final file = File(localPath);
+    final size = await file.length();
+    final ext = localPath.split('.').last.toLowerCase();
+    final fileName =
+        'img_${currentUserId}_${DateTime.now().millisecondsSinceEpoch}.$ext';
+
+    final ref = _storage.ref().child('chats/$chatId/images/$fileName');
+    await ref.putFile(file, SettableMetadata(contentType: 'image/$ext'));
+    final uri = await ref.getDownloadURL();
+
+    final createdAt = DateTime.now().millisecondsSinceEpoch;
+    final messageData = {
+      'authorId': currentUserId,
+      'createdAt': createdAt,
+      'type': 'image',
+      'name': fileName,
+      'size': size,
+      'uri': uri,
+    };
+
+    await _firestore
+        .collection('chats')
+        .doc(chatId)
+        .collection('messages')
+        .add(messageData);
+
+    await _firestore.collection('chats').doc(chatId).update({
+      'lastMessage': {'text': '📷 Immagine', 'createdAt': createdAt},
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Send file
+  // ---------------------------------------------------------------------------
+
+  Future<void> sendFileMessage(
+      String chatId, String localPath, String name, String? mimeType) async {
+    if (currentUserId == null) return;
+
+    final file = File(localPath);
+    final size = await file.length();
+    final fileName =
+        'file_${currentUserId}_${DateTime.now().millisecondsSinceEpoch}_$name';
+
+    final ref = _storage.ref().child('chats/$chatId/files/$fileName');
+    await ref.putFile(
+        file, SettableMetadata(contentType: mimeType ?? 'application/octet-stream'));
+    final uri = await ref.getDownloadURL();
+
+    final createdAt = DateTime.now().millisecondsSinceEpoch;
+    final messageData = {
+      'authorId': currentUserId,
+      'createdAt': createdAt,
+      'type': 'file',
+      'name': name,
+      'size': size,
+      'uri': uri,
+      'mimeType': mimeType,
+    };
+
+    await _firestore
+        .collection('chats')
+        .doc(chatId)
+        .collection('messages')
+        .add(messageData);
+
+    await _firestore.collection('chats').doc(chatId).update({
+      'lastMessage': {'text': '📎 $name', 'createdAt': createdAt},
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Get or create chat room
+  // ---------------------------------------------------------------------------
+
+  Future<String> getOrCreateChat(String otherUserId) async {
+    if (currentUserId == null) throw Exception('User not logged in');
+
     final querySnapshot = await _firestore
         .collection('chats')
         .where('users', arrayContains: currentUserId)
         .get();
 
     for (var doc in querySnapshot.docs) {
-      List<dynamic> users = doc.data()['users'] ?? [];
-      if (users.contains(otherUserId)) {
-        return doc.id; // Chat exists
-      }
+      final List<dynamic> users = doc.data()['users'] ?? [];
+      if (users.contains(otherUserId)) return doc.id;
     }
 
-    // Create a new chat
     final newChatRef = await _firestore.collection('chats').add({
       'users': [currentUserId, otherUserId],
       'updatedAt': FieldValue.serverTimestamp(),

@@ -1,9 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_card_swiper/flutter_card_swiper.dart';
-
-import '../../widgets/nav_bar_pages_widgets/example_candidate_model.dart';
-import '../../widgets/nav_bar_pages_widgets/example_card.dart';
+import 'package:provider/provider.dart';
+import 'package:vynt/providers/post_provider.dart';
+import 'package:vynt/widgets/nav_bar_pages_widgets/post_widget.dart';
 
 class Discover extends StatefulWidget {
   const Discover({super.key});
@@ -13,18 +12,12 @@ class Discover extends StatefulWidget {
 }
 
 class _DiscoverState extends State<Discover> {
-  final CardSwiperController controller = CardSwiperController();
-  late final List<ExampleCard> cards;
-
-  @override
-  void initState() {
-    super.initState();
-    cards = candidates.map(ExampleCard.new).toList();
-  }
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
 
   @override
   void dispose() {
-    controller.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -32,41 +25,44 @@ class _DiscoverState extends State<Discover> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final postProvider = context.watch<PostProvider>();
+
+    final trimmedQuery = _query.trim().toLowerCase();
+    final filteredPosts = trimmedQuery.isEmpty
+        ? postProvider.posts
+        : postProvider.posts.where((post) {
+            final caption = post.caption.toLowerCase();
+            final username = (post.authorUsername ?? '').toLowerCase();
+            return caption.contains(trimmedQuery) ||
+                username.contains(trimmedQuery);
+          }).toList();
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         bottom: false,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-              child: Row(
-                children: [
-                  Text(
-                    'Discover',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: textTheme.bodyLarge?.color,
-                    ),
-                  ),
-                  const Spacer(),
-                  Icon(
-                    CupertinoIcons.slider_horizontal_3,
-                    color: textTheme.bodyLarge?.color,
-                  ),
-                ],
+              child: Text(
+                'Discover',
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  color: textTheme.bodyLarge?.color,
+                ),
               ),
             ),
-            // Search bar
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
               child: CupertinoSearchTextField(
+                controller: _searchController,
+                onChanged: (value) => setState(() => _query = value),
                 backgroundColor: colorScheme.secondary,
                 borderRadius: BorderRadius.circular(12),
-                placeholder: 'Search artists, albums, genres...',
+                placeholder: 'Search posts or users...',
                 placeholderStyle: TextStyle(
                   color: textTheme.bodySmall?.color,
                 ),
@@ -74,141 +70,29 @@ class _DiscoverState extends State<Discover> {
                 style: TextStyle(color: textTheme.bodyMedium?.color),
               ),
             ),
-            // Card swiper
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: CardSwiper(
-                  controller: controller,
-                  cardsCount: cards.length,
-                  backCardOffset: const Offset(0, 12),
-                  scale: 0.95,
-                  onSwipe: _onSwipe,
-                  onUndo: _onUndo,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 8, vertical: 16),
-                  cardBuilder: (
-                    context,
-                    index,
-                    horizontalThresholdPercentage,
-                    verticalThresholdPercentage,
-                  ) =>
-                      cards[index],
-                ),
-              ),
-            ),
-            // Control buttons
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _buildControlButton(
-                    context,
-                    icon: CupertinoIcons.arrow_uturn_left,
-                    onPressed: controller.undo,
-                    label: 'Undo',
-                  ),
-                  _buildControlButton(
-                    context,
-                    icon: CupertinoIcons.xmark,
-                    onPressed: () =>
-                        controller.swipe(CardSwiperDirection.left),
-                    label: 'Skip',
-                    accent: Colors.red[400]!,
-                  ),
-                  _buildControlButton(
-                    context,
-                    icon: CupertinoIcons.heart_fill,
-                    onPressed: () =>
-                        controller.swipe(CardSwiperDirection.right),
-                    label: 'Like',
-                    accent: colorScheme.tertiary,
-                    isLarge: true,
-                  ),
-                  _buildControlButton(
-                    context,
-                    icon: CupertinoIcons.music_note,
-                    onPressed: () =>
-                        controller.swipe(CardSwiperDirection.top),
-                    label: 'Save',
-                    accent: Colors.blue[400]!,
-                  ),
-                ],
-              ),
+              child: postProvider.isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : filteredPosts.isEmpty
+                      ? Center(
+                          child: Text(
+                            trimmedQuery.isEmpty
+                                ? 'No posts to discover yet.'
+                                : 'No matching posts found.',
+                            style: TextStyle(color: textTheme.bodySmall?.color),
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.only(bottom: 90),
+                          itemCount: filteredPosts.length,
+                          itemBuilder: (context, index) {
+                            return PostWidget(post: filteredPosts[index]);
+                          },
+                        ),
             ),
           ],
         ),
       ),
     );
-  }
-
-  Widget _buildControlButton(
-    BuildContext context, {
-    required IconData icon,
-    required VoidCallback onPressed,
-    required String label,
-    Color? accent,
-    bool isLarge = false,
-  }) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final size = isLarge ? 64.0 : 52.0;
-    final iconSize = isLarge ? 28.0 : 20.0;
-    final effectiveAccent = accent ?? textTheme.bodyMedium?.color ?? Colors.grey;
-
-    return Column(
-      children: [
-        GestureDetector(
-          onTap: onPressed,
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: colorScheme.secondary,
-              boxShadow: [
-                BoxShadow(
-                  color: effectiveAccent.withValues(alpha: 0.2),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Icon(icon, color: effectiveAccent, size: iconSize),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          label,
-          style: TextStyle(
-            color: textTheme.bodySmall?.color,
-            fontSize: 11,
-          ),
-        ),
-      ],
-    );
-  }
-
-  bool _onSwipe(
-    int previousIndex,
-    int? currentIndex,
-    CardSwiperDirection direction,
-  ) {
-    debugPrint(
-      'The card $previousIndex was swiped to the ${direction.name}. Now the card $currentIndex is on top',
-    );
-    return true;
-  }
-
-  bool _onUndo(
-    int? previousIndex,
-    int currentIndex,
-    CardSwiperDirection direction,
-  ) {
-    debugPrint(
-      'The card $currentIndex was undone from the ${direction.name}',
-    );
-    return true;
   }
 }

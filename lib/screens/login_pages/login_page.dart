@@ -1,22 +1,20 @@
 import 'dart:ui';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:rounded_loading_button_plus/rounded_loading_button.dart';
 
-import 'package:vynt/screens/login_pages/save_user_data.dart';
-import 'package:vynt/screens/login_pages/signup_page.dart';
-
 import '../../widgets/login_pages_widgets/onboarding_widgets.dart';
 import '../main_page.dart';
 import '../../providers/auth_provider.dart';
+import 'signup_page.dart';
+import 'package:provider/provider.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
   @override
-  _LoginPageState createState() => _LoginPageState();
+  State<LoginPage> createState() => _LoginPageState();
 }
 
 class _LoginPageState extends State<LoginPage> {
@@ -94,7 +92,8 @@ class _LoginPageState extends State<LoginPage> {
                 children: [
                   SquareTile(
                     onTap: () async {
-                      if (await GoogleProvider().signIn()) {
+                      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                      if (await authProvider.signInWithGoogle()) {
                         if (context.mounted) {
                           Navigator.pushAndRemoveUntil(
                             context,
@@ -111,7 +110,20 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                   const SizedBox(width: 25),
                   SquareTile(
-                    onTap: () {},
+                    onTap: () async {
+                      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                      if (await authProvider.signInWithApple()) {
+                        if (context.mounted) {
+                          Navigator.pushAndRemoveUntil(
+                            context,
+                            CupertinoPageRoute(
+                              builder: (context) => const Home(),
+                            ),
+                            (Route<dynamic> route) => false,
+                          );
+                        }
+                      }
+                    },
                     imagePath: 'assets/icons/icon_apple.svg',
                     imageHeight: 50,
                   ),
@@ -167,52 +179,36 @@ class _LoginFormState extends State<_LoginForm> {
     }
 
     try {
-      final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: _emailController.text,
-        password: _passwordController.text,
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      final success = await authProvider.signInWithEmail(
+        _emailController.text.trim(),
+        _passwordController.text,
       );
 
-      await saveUserData(credential.user);
-
-      _loadingButtonController.success();
-
-      if (mounted) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
-
-        Navigator.pushReplacement(
-          context,
-          CupertinoPageRoute(builder: (context) => const Home()),
-        );
-      }
-    } on FirebaseAuthException catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = _getErrorMessage(e.code, e.message);
-        });
+      if (success) {
+        _loadingButtonController.success();
+        if (mounted) {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          Navigator.pushReplacement(
+            context,
+            CupertinoPageRoute(builder: (context) => const Home()),
+          );
+        }
+      } else {
+        _loadingButtonController.reset();
+        if (mounted) {
+          setState(() {
+            _errorMessage = 'Login failed. Check your credentials.';
+          });
+        }
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _errorMessage = 'An error occurred: $e';
         });
+        _loadingButtonController.reset();
       }
-    }
-  }
-
-  String _getErrorMessage(String code, String? message) {
-    switch (code) {
-      case 'invalid-email':
-        return 'The email address is not valid.';
-      case 'user-disabled':
-        return 'The user corresponding to the given email has been disabled.';
-      case 'user-not-found':
-        return 'No user found for that email.';
-      case 'wrong-password':
-        return 'Wrong password provided for that user.';
-      case 'operation-not-allowed':
-        return 'Email/password accounts are not enabled.';
-      default:
-        return 'An undefined Error happened: $message';
     }
   }
 
