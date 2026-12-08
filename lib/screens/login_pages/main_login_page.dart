@@ -7,6 +7,7 @@ import 'package:vynt/screens/main_page.dart';
 import 'package:vynt/widgets/login_pages_widgets/onboarding_widgets.dart';
 
 import 'package:vynt/providers/auth_provider.dart';
+import 'package:vynt/utils/app_routes.dart';
 
 import 'login_page.dart';
 
@@ -82,7 +83,7 @@ class _ActionButtons extends StatelessWidget {
                 onPressed: () {
                   Navigator.push(
                     context,
-                    CupertinoPageRoute(builder: (context) => const LoginPage()),
+                    roundedPageRoute(const LoginPage()),
                   );
                 },
                 child: const Text('Log in'),
@@ -98,8 +99,7 @@ class _ActionButtons extends StatelessWidget {
                 onPressed: () {
                   Navigator.push(
                     context,
-                    CupertinoPageRoute(
-                        builder: (context) => const SignupPage()),
+                    roundedPageRoute(const SignupPage()),
                   );
                 },
                 child: const Text('Register Now'),
@@ -126,9 +126,7 @@ class _ActionButtons extends StatelessWidget {
                   if (context.mounted) {
                     Navigator.pushAndRemoveUntil(
                       context,
-                      CupertinoPageRoute(
-                        builder: (context) => const Home(),
-                      ),
+                      roundedPageRoute(const Home()),
                       (Route<dynamic> route) => false,
                     );
                   }
@@ -146,9 +144,7 @@ class _ActionButtons extends StatelessWidget {
                   if (context.mounted) {
                     Navigator.pushAndRemoveUntil(
                       context,
-                      CupertinoPageRoute(
-                        builder: (context) => const Home(),
-                      ),
+                      roundedPageRoute(const Home()),
                       (Route<dynamic> route) => false,
                     );
                   }

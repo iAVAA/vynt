@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_chat_types/flutter_chat_types.dart' as types;
+import 'package:vynt/models/track_catalog.dart';
 
 class ChatProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -123,6 +124,21 @@ class ChatProvider extends ChangeNotifier {
           mimeType: data['mimeType'] as String?,
         );
 
+      case 'track':
+        return types.CustomMessage(
+          id: id,
+          author: author,
+          createdAt: createdAt,
+          metadata: {
+            'type': 'track',
+            'title': data['title'] as String? ?? 'Unknown Track',
+            'artist': data['artist'] as String? ?? 'Unknown Artist',
+            'coverAsset': data['coverAsset'] as String? ??
+                'assets/test_pictures/cover_art/1.jpeg',
+            'duration': data['duration'] as String? ?? '3:00',
+          },
+        );
+
       default: // 'text'
         return types.TextMessage(
           id: id,
@@ -196,7 +212,7 @@ class ChatProvider extends ChangeNotifier {
         .add(messageData);
 
     await _firestore.collection('chats').doc(chatId).update({
-      'lastMessage': {'text': '🎤 Messaggio vocale', 'createdAt': createdAt},
+      'lastMessage': {'text': '🎤 Voice message', 'createdAt': createdAt},
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
@@ -235,7 +251,7 @@ class ChatProvider extends ChangeNotifier {
         .add(messageData);
 
     await _firestore.collection('chats').doc(chatId).update({
-      'lastMessage': {'text': '📷 Immagine', 'createdAt': createdAt},
+      'lastMessage': {'text': '📷 Photo', 'createdAt': createdAt},
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
@@ -277,6 +293,39 @@ class ChatProvider extends ChangeNotifier {
 
     await _firestore.collection('chats').doc(chatId).update({
       'lastMessage': {'text': '📎 $name', 'createdAt': createdAt},
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Send track / song
+  // ---------------------------------------------------------------------------
+
+  Future<void> sendTrackMessage(String chatId, TrackItem track) async {
+    if (currentUserId == null) return;
+
+    final createdAt = DateTime.now().millisecondsSinceEpoch;
+    final messageData = {
+      'authorId': currentUserId,
+      'createdAt': createdAt,
+      'type': 'track',
+      'title': track.title,
+      'artist': track.artist,
+      'coverAsset': track.coverAsset,
+      'duration': track.duration,
+    };
+
+    await _firestore
+        .collection('chats')
+        .doc(chatId)
+        .collection('messages')
+        .add(messageData);
+
+    await _firestore.collection('chats').doc(chatId).update({
+      'lastMessage': {
+        'text': '🎵 ${track.title} · ${track.artist}',
+        'createdAt': createdAt,
+      },
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }

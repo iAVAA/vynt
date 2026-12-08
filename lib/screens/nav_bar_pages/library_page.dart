@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/scroll_monitor.dart';
+import '../../models/track_catalog.dart';
+import '../../utils/app_routes.dart';
 import '../subscreens/library_subscreens/playlist_page.dart';
 
 class LibraryPage extends StatelessWidget {
@@ -19,6 +21,9 @@ class LibraryPage extends StatelessWidget {
       body: CustomScrollView(
         key: const PageStorageKey('library'),
         controller: scrollMonitor.getScrollController('library'),
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         slivers: [
           SliverAppBar(
             backgroundColor: Colors.transparent,
@@ -33,8 +38,134 @@ class LibraryPage extends StatelessWidget {
               ),
             ),
           ),
+
+          // Horizontal Featured Mixes Slider (#51)
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  child: Text(
+                    'Featured Mixes',
+                    style: TextStyle(
+                      color: textTheme.titleMedium?.color,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  height: 148,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: 5,
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) {
+                      final track = kSampleTracks[index];
+                      return GestureDetector(
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          Navigator.push(
+                            context,
+                            roundedPageRoute(
+                              PlaylistPage(index: index + 1),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          width: 220,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            image: DecorationImage(
+                              image: AssetImage(track.coverAsset),
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(18),
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  Colors.black.withValues(alpha: 0.75),
+                                ],
+                              ),
+                            ),
+                            padding: const EdgeInsets.all(14),
+                            alignment: Alignment.bottomLeft,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Mix #${index + 1}',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${track.title} · ${track.artist}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.8),
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  width: 32,
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .tertiary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    CupertinoIcons.play_fill,
+                                    color: Colors.white,
+                                    size: 14,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+                  child: Text(
+                    'Playlists',
+                    style: TextStyle(
+                      color: textTheme.titleMedium?.color,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             sliver: SliverGrid(
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
@@ -118,8 +249,8 @@ class _PlaylistCardState extends State<_PlaylistCard>
         _pressController.reverse();
         Navigator.push(
           context,
-          CupertinoPageRoute(
-            builder: (context) => PlaylistPage(index: widget.index),
+          roundedPageRoute(
+            PlaylistPage(index: widget.index),
           ),
         );
       },
@@ -190,7 +321,7 @@ class _PlaylistCardState extends State<_PlaylistCard>
               overflow: TextOverflow.ellipsis,
             ),
             Text(
-              '${widget.index * 3 + 7} songs',
+              '${kSampleTracks.length} songs',
               style: TextStyle(
                 color: textTheme.bodySmall?.color,
                 fontSize: 11,

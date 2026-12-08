@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+import 'package:vynt/models/track_catalog.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Callbacks typedefs
@@ -17,6 +18,7 @@ typedef OnSendText = void Function(String text);
 typedef OnSendAudio = void Function(String path, int durationMs);
 typedef OnSendImage = void Function(String path);
 typedef OnSendFile = void Function(String path, String name, String? mimeType);
+typedef OnSendTrack = void Function(TrackItem track);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CustomChatInput
@@ -26,6 +28,7 @@ class CustomChatInput extends StatefulWidget {
   final OnSendAudio onSendAudio;
   final OnSendImage onSendImage;
   final OnSendFile onSendFile;
+  final OnSendTrack onSendTrack;
 
   const CustomChatInput({
     super.key,
@@ -33,6 +36,7 @@ class CustomChatInput extends StatefulWidget {
     required this.onSendAudio,
     required this.onSendImage,
     required this.onSendFile,
+    required this.onSendTrack,
   });
 
   @override
@@ -146,6 +150,82 @@ class _CustomChatInputState extends State<CustomChatInput>
     HapticFeedback.lightImpact();
   }
 
+  // ── Track picker sheet ────────────────────────────────────────────────────
+  Future<void> _showTrackPicker() async {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final chosen = await showModalBottomSheet<TrackItem>(
+      context: context,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                color: cs.secondary,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Text(
+              'Send a Song',
+              style: tt.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 300,
+              child: ListView.builder(
+                itemCount: kSampleTracks.length,
+                itemBuilder: (_, index) {
+                  final track = kSampleTracks[index];
+                  return ListTile(
+                    leading: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.asset(
+                        track.coverAsset,
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    title: Text(
+                      track.title,
+                      style: TextStyle(
+                        color: tt.bodyLarge?.color,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      track.artist,
+                      style: TextStyle(color: tt.bodySmall?.color),
+                    ),
+                    trailing: Icon(
+                      Icons.send_rounded,
+                      color: cs.tertiary,
+                      size: 18,
+                    ),
+                    onTap: () => Navigator.pop(sheetCtx, track),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (chosen != null) {
+      widget.onSendTrack(chosen);
+      HapticFeedback.lightImpact();
+    }
+  }
+
   // ── Attachment sheet ──────────────────────────────────────────────────────
   Future<void> _showAttachments() async {
     _focus.unfocus();
@@ -154,6 +234,7 @@ class _CustomChatInputState extends State<CustomChatInput>
       backgroundColor: Colors.transparent,
       isScrollControlled: false,
       builder: (_) => _AttachmentSheet(
+        onSong: _showTrackPicker,
         onPhoto: () async {
           final img = await ImagePicker()
               .pickImage(source: ImageSource.gallery, imageQuality: 85);
@@ -283,7 +364,7 @@ class _CustomChatInputState extends State<CustomChatInput>
                 decoration: TextDecoration.none,
               ),
               decoration: InputDecoration(
-                hintText: 'Scrivi un messaggio…',
+                hintText: 'Message…',
                 hintStyle: TextStyle(
                   color: tt.bodySmall?.color?.withOpacity(0.55),
                   fontSize: 15,
@@ -514,6 +595,7 @@ class _AnimatedWaveform extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _AttachmentSheet extends StatelessWidget {
+  final VoidCallback onSong;
   final VoidCallback onPhoto;
   final VoidCallback onCamera;
   final VoidCallback onVideo;
@@ -521,6 +603,7 @@ class _AttachmentSheet extends StatelessWidget {
   final VoidCallback onAudio;
 
   const _AttachmentSheet({
+    required this.onSong,
     required this.onPhoto,
     required this.onCamera,
     required this.onVideo,
@@ -535,8 +618,14 @@ class _AttachmentSheet extends StatelessWidget {
 
     final options = [
       _AttachOption(
+        icon: CupertinoIcons.music_note_2,
+        label: 'Song',
+        color: cs.tertiary,
+        onTap: () { Navigator.pop(context); onSong(); },
+      ),
+      _AttachOption(
         icon: CupertinoIcons.photo_on_rectangle,
-        label: 'Foto',
+        label: 'Photo',
         color: const Color(0xFF4FBBFF),
         onTap: () { Navigator.pop(context); onPhoto(); },
       ),
@@ -560,7 +649,7 @@ class _AttachmentSheet extends StatelessWidget {
       ),
       _AttachOption(
         icon: CupertinoIcons.music_note,
-        label: 'Musica',
+        label: 'Audio',
         color: const Color(0xFFAF52DE),
         onTap: () { Navigator.pop(context); onAudio(); },
       ),
@@ -587,7 +676,7 @@ class _AttachmentSheet extends StatelessWidget {
             ),
           ),
           Text(
-            'Condividi',
+            'Share',
             style: tt.titleMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 20),
@@ -617,7 +706,7 @@ class _AttachmentSheet extends StatelessWidget {
                 ),
                 child: Center(
                   child: Text(
-                    'Annulla',
+                    'Cancel',
                     style: TextStyle(
                       color: tt.bodyLarge?.color,
                       fontWeight: FontWeight.w600,

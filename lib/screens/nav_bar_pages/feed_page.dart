@@ -17,15 +17,30 @@ class Feed extends StatefulWidget {
 
 class _FeedState extends State<Feed> {
   late final PageController _pageController;
+  ScrollMonitor? _scrollMonitor;
 
   @override
   void initState() {
     super.initState();
     _pageController = PageController(initialPage: 0);
+    _pageController.addListener(_onHorizontalScroll);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scrollMonitor ??= Provider.of<ScrollMonitor>(context, listen: false);
+  }
+
+  void _onHorizontalScroll() {
+    if (!_pageController.hasClients) return;
+    final page = _pageController.page ?? 0.0;
+    _scrollMonitor?.setHorizontalPageProgress(page);
   }
 
   @override
   void dispose() {
+    _pageController.removeListener(_onHorizontalScroll);
     _pageController.dispose();
     super.dispose();
   }
@@ -59,6 +74,9 @@ class _FeedState extends State<Feed> {
       child: CustomScrollView(
         key: const PageStorageKey('feed'),
         controller: feedScrollController,
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         slivers: [
           ApplicationBar(
             title: constants.appName,
@@ -86,7 +104,6 @@ class _FeedState extends State<Feed> {
                     childCount: postProvider.posts.length,
                   ),
                 ),
-          // Bottom padding for nav bar
           const SliverPadding(
             padding: EdgeInsets.only(bottom: 90),
           ),

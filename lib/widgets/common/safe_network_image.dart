@@ -34,6 +34,17 @@ class SafeNetworkImage extends StatelessWidget {
     final validUrl = sanitizeImageUrl(imageUrl);
     if (validUrl == null) return fallback;
 
+    if (validUrl.startsWith('asset:')) {
+      final assetPath = validUrl.substring('asset:'.length);
+      return Image.asset(
+        assetPath,
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (_, __, ___) => fallback,
+      );
+    }
+
     return CachedNetworkImage(
       imageUrl: validUrl,
       width: width,

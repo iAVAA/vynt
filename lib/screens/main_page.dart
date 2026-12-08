@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'package:vynt/screens/nav_bar_pages/feed_page.dart';
@@ -19,6 +20,13 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   int _selectedIndex = 0;
 
+  static const Map<int, String> _tabScrollKeys = {
+    0: 'feed',
+    1: 'discover',
+    3: 'library',
+    4: 'profile',
+  };
+
   static const List<Widget> _pages = <Widget>[
     Feed(),
     Discover(),
@@ -28,13 +36,26 @@ class _HomeState extends State<Home> {
   ];
 
   void _onItemTapped(int index) {
+    final scrollMonitor = Provider.of<ScrollMonitor>(context, listen: false);
+    HapticFeedback.selectionClick();
+
     if (index == 2) {
       _showAddPostWidget();
-    } else {
-      setState(() {
-        _selectedIndex = index;
-      });
+      return;
     }
+
+    if (index == _selectedIndex) {
+      final key = _tabScrollKeys[index];
+      if (key != null) {
+        scrollMonitor.scrollToTop(key);
+      }
+      return;
+    }
+
+    scrollMonitor.resetNavBar();
+    setState(() {
+      _selectedIndex = index;
+    });
   }
 
   void _showAddPostWidget() {
@@ -50,7 +71,6 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    // Use the global ScrollMonitor from the provider, not a local instance
     final scrollMonitor = Provider.of<ScrollMonitor>(context, listen: false);
 
     return Scaffold(

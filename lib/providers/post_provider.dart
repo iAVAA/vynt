@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import '../models/comment_model.dart';
 import '../models/post_model.dart';
 import '../widgets/common/safe_network_image.dart';
 
@@ -132,6 +133,8 @@ class PostProvider extends ChangeNotifier {
         caption: newPost.caption,
         postImageUrl: newPost.postImageUrl,
         coverArtUrl: newPost.coverArtUrl,
+        trackTitle: newPost.trackTitle,
+        trackArtist: newPost.trackArtist,
         likes: newPost.likes,
         createdAt: newPost.createdAt ?? DateTime.now(),
       );
@@ -150,6 +153,72 @@ class PostProvider extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       debugPrint('Error adding post: $e');
+    }
+  }
+
+  Future<bool> deletePost(String postId) async {
+    try {
+      await _firestore.collection('posts').doc(postId).delete();
+      _posts.removeWhere((p) => p.id == postId);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('Error deleting post: $e');
+      return false;
+    }
+  }
+
+  Stream<List<CommentModel>> getCommentsStream(String postId) {
+    return _firestore
+        .collection('posts')
+        .doc(postId)
+        .collection('comments')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => CommentModel.fromMap(doc.data(), doc.id))
+            .toList());
+  }
+
+  Future<void> addComment(String postId, String text) async {
+    final uid = _auth.currentUser?.uid;
+    final trimmed = text.trim();
+    if (uid == null || trimmed.isEmpty) return;
+
+    String username = 'User';
+    String? profileImageUrl;
+    final userDoc = await _firestore.collection('users').doc(uid).get();
+    if (userDoc.exists) {
+      final data = userDoc.data()!;
+      username = (data['username'] as String?)?.isNotEmpty == true
+          ? data['username'] as String
+          : (data['name'] as String? ?? 'User');
+      profileImageUrl = sanitizeImageUrl(data['profileImageUrl'] as String?);
+    }
+
+    await _firestore
+        .collection('posts')
+        .doc(postId)
+        .collection('comments')
+        .add({
+      'authorId': uid,
+      'authorUsername': username,
+      'authorProfileImageUrl': profileImageUrl,
+      'text': trimmed,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> deleteComment(String postId, String commentId) async {
+    try {
+      await _firestore
+          .collection('posts')
+          .doc(postId)
+          .collection('comments')
+          .doc(commentId)
+          .delete();
+    } catch (e) {
+      debugPrint('Error deleting comment: $e');
     }
   }
 }

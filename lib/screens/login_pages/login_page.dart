@@ -7,6 +7,7 @@ import 'package:rounded_loading_button_plus/rounded_loading_button.dart';
 import '../../widgets/login_pages_widgets/onboarding_widgets.dart';
 import '../main_page.dart';
 import '../../providers/auth_provider.dart';
+import '../../utils/app_routes.dart';
 import 'signup_page.dart';
 import 'package:provider/provider.dart';
 
@@ -97,9 +98,7 @@ class _LoginPageState extends State<LoginPage> {
                         if (context.mounted) {
                           Navigator.pushAndRemoveUntil(
                             context,
-                            CupertinoPageRoute(
-                              builder: (context) => const Home(),
-                            ),
+                            roundedPageRoute(const Home()),
                             (Route<dynamic> route) => false,
                           );
                         }
@@ -116,9 +115,7 @@ class _LoginPageState extends State<LoginPage> {
                         if (context.mounted) {
                           Navigator.pushAndRemoveUntil(
                             context,
-                            CupertinoPageRoute(
-                              builder: (context) => const Home(),
-                            ),
+                            roundedPageRoute(const Home()),
                             (Route<dynamic> route) => false,
                           );
                         }
@@ -191,7 +188,7 @@ class _LoginFormState extends State<_LoginForm> {
           Navigator.of(context).popUntil((route) => route.isFirst);
           Navigator.pushReplacement(
             context,
-            CupertinoPageRoute(builder: (context) => const Home()),
+            roundedPageRoute(const Home()),
           );
         }
       } else {
@@ -315,7 +312,7 @@ class _SignupText extends StatelessWidget {
               ..onTap = () {
                 Navigator.pushReplacement(
                   context,
-                  CupertinoPageRoute(builder: (context) => const SignupPage()),
+                  roundedPageRoute(const SignupPage()),
                 );
               },
           ),

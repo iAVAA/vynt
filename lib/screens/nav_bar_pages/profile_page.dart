@@ -6,6 +6,7 @@ import 'package:vynt/controllers/scroll_monitor.dart';
 import 'package:vynt/providers/auth_provider.dart';
 import 'package:vynt/providers/post_provider.dart';
 import 'package:vynt/screens/subscreens/profile_subscreens/settings.dart';
+import 'package:vynt/utils/app_routes.dart';
 import 'package:vynt/widgets/common/safe_network_image.dart';
 import 'edit_profile_page.dart';
 
@@ -26,38 +27,39 @@ class Profile extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        forceMaterialTransparency: true,
-        elevation: 0,
-        title: Text(
-          'Profile',
-          style: TextStyle(
-            color: textTheme.bodyLarge?.color,
-            fontWeight: FontWeight.bold,
-            fontSize: 20,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: Icon(
-              CupertinoIcons.settings,
-              color: textTheme.bodyLarge?.color,
-            ),
-            onPressed: () => Navigator.push(
-              context,
-              CupertinoPageRoute(
-                builder: (context) => const SettingsPage(),
-              ),
-            ),
-          ),
-        ],
-      ),
       body: CustomScrollView(
         key: const PageStorageKey('profile'),
         controller: scrollMonitor.getScrollController('profile'),
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         slivers: [
+          SliverAppBar(
+            backgroundColor: Colors.transparent,
+            forceMaterialTransparency: true,
+            pinned: true,
+            title: Text(
+              'Profile',
+              style: TextStyle(
+                color: textTheme.bodyLarge?.color,
+                fontWeight: FontWeight.bold,
+                fontSize: 20,
+              ),
+            ),
+            centerTitle: true,
+            actions: [
+              IconButton(
+                icon: Icon(
+                  CupertinoIcons.settings,
+                  color: textTheme.bodyLarge?.color,
+                ),
+                onPressed: () => Navigator.push(
+                  context,
+                  roundedPageRoute(const SettingsPage()),
+                ),
+              ),
+            ],
+          ),
           SliverToBoxAdapter(
             child: Column(
               children: [
@@ -123,7 +125,7 @@ class Profile extends StatelessWidget {
                   child: OutlinedButton(
                     onPressed: () => Navigator.push(
                       context,
-                      CupertinoPageRoute(builder: (_) => const EditProfilePage()),
+                      roundedPageRoute(const EditProfilePage()),
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: textTheme.bodyLarge?.color,

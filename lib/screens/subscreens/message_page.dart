@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'package:vynt/providers/chat_provider.dart';
 import 'package:vynt/screens/subscreens/chat_page.dart';
+import 'package:vynt/utils/app_routes.dart';
 import 'package:vynt/widgets/common/safe_network_image.dart';
 
 class MessagePage extends StatefulWidget {
@@ -111,8 +112,8 @@ class _MessagePageState extends State<MessagePage> {
                             if (context.mounted) {
                               Navigator.push(
                                 context,
-                                MaterialPageRoute(
-                                  builder: (context) => ChatPage(
+                                roundedPageRoute(
+                                  ChatPage(
                                     chatId: chatId,
                                     otherUserName: displayName,
                                     otherUserId: user['uid'],
@@ -349,8 +350,8 @@ class _ChatTileState extends State<_ChatTile> {
         onTap: () {
           Navigator.push(
             context,
-            MaterialPageRoute(
-              builder: (context) => ChatPage(
+            roundedPageRoute(
+              ChatPage(
                 chatId: widget.chat['id'],
                 otherUserName: name,
                 otherUserId: otherUser?['uid'] ?? '',

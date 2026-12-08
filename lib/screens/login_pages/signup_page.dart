@@ -11,6 +11,7 @@ import '../../providers/auth_provider.dart';
 import '../../widgets/login_pages_widgets/onboarding_widgets.dart';
 import '../main_page.dart';
 import 'profile_setup_page.dart';
+import '../../utils/app_routes.dart';
 import 'package:provider/provider.dart';
 
 class SignupPage extends StatefulWidget {
@@ -101,9 +102,7 @@ class _SignupPageState extends State<SignupPage> {
                         if (context.mounted) {
                           Navigator.pushAndRemoveUntil(
                             context,
-                            CupertinoPageRoute(
-                              builder: (context) => const Home(),
-                            ),
+                            roundedPageRoute(const Home()),
                             (Route<dynamic> route) => false,
                           );
                         }
@@ -120,9 +119,7 @@ class _SignupPageState extends State<SignupPage> {
                         if (context.mounted) {
                           Navigator.pushAndRemoveUntil(
                             context,
-                            CupertinoPageRoute(
-                              builder: (context) => const Home(),
-                            ),
+                            roundedPageRoute(const Home()),
                             (Route<dynamic> route) => false,
                           );
                         }
@@ -213,7 +210,7 @@ class _SignupFormState extends State<_SignupForm> {
           Navigator.of(context).popUntil((route) => route.isFirst);
           Navigator.pushReplacement(
             context,
-            CupertinoPageRoute(builder: (context) => const ProfileSetupPage()),
+            roundedPageRoute(const ProfileSetupPage()),
           );
         }
       } else {
@@ -365,7 +362,7 @@ class _LoginText extends StatelessWidget {
               ..onTap = () {
                 Navigator.pushReplacement(
                   context,
-                  CupertinoPageRoute(builder: (context) => const LoginPage()),
+                  roundedPageRoute(const LoginPage()),
                 );
               },
           ),

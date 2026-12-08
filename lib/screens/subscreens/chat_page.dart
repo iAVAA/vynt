@@ -132,10 +132,82 @@ class _ChatPageState extends State<ChatPage> {
                     provider.sendImageMessage(widget.chatId, path),
                 onSendFile: (path, name, mime) =>
                     provider.sendFileMessage(widget.chatId, path, name, mime),
+                onSendTrack: (track) =>
+                    provider.sendTrackMessage(widget.chatId, track),
               ),
               // Required by flutter_chat_ui even when customBottomWidget is set;
               // actual sending is handled by CustomChatInput above.
               onSendPressed: (_) {},
+
+              // ── Song / track custom renderer ─────────────────────────────
+              customMessageBuilder: (msg, {required messageWidth}) {
+                final isMe = msg.author.id == currentUser.id;
+                final meta = msg.metadata ?? const {};
+                final title = meta['title'] as String? ?? 'Unknown Track';
+                final artist = meta['artist'] as String? ?? 'Unknown Artist';
+                final coverAsset = meta['coverAsset'] as String? ??
+                    'assets/test_pictures/cover_art/1.jpeg';
+                final duration = meta['duration'] as String? ?? '';
+
+                return Container(
+                  width: 230,
+                  padding: const EdgeInsets.all(10),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset(
+                          coverAsset,
+                          width: 48,
+                          height: 48,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isMe
+                                    ? Colors.white
+                                    : tt.bodyLarge?.color,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              duration.isNotEmpty
+                                  ? '$artist · $duration'
+                                  : artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isMe
+                                    ? Colors.white.withValues(alpha: 0.8)
+                                    : tt.bodySmall?.color,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        CupertinoIcons.music_note_2,
+                        size: 18,
+                        color: isMe ? Colors.white : cs.tertiary,
+                      ),
+                    ],
+                  ),
+                );
+              },
 
               // ── Audio message custom renderer ────────────────────────────
               audioMessageBuilder: (msg, {required messageWidth}) {

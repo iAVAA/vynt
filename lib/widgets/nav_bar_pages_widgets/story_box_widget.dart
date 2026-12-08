@@ -107,7 +107,7 @@ class _StoryBoxState extends State<StoryBox>
                     fit: BoxFit.cover,
                   ),
                 ),
-                // Spinning vinyl badge
+                // Spinning vinyl badge (compact)
                 Positioned(
                   bottom: 0,
                   right: 0,
@@ -115,8 +115,8 @@ class _StoryBoxState extends State<StoryBox>
                     turns: _rotationController,
                     child: Image.asset(
                       'assets/arts/vinyl_status.png',
-                      width: 22,
-                      height: 22,
+                      width: 17,
+                      height: 17,
                     ),
                   ),
                 ),

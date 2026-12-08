@@ -1,10 +1,12 @@
 import 'dart:ui';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:vynt/models/post_model.dart';
+import 'package:vynt/models/track_catalog.dart';
 import 'package:vynt/providers/post_provider.dart';
 import 'package:vynt/services/firebase_service.dart';
 
@@ -23,6 +25,7 @@ class _AddPostWidgetState extends State<AddPostWidget>
 
   Uint8List? _selectedImageBytes;
   String? _selectedImageName;
+  TrackItem _selectedTrack = kSampleTracks.first;
   bool _isUploading = false;
 
   @override
@@ -66,6 +69,94 @@ class _AddPostWidgetState extends State<AddPostWidget>
     }
   }
 
+  Future<void> _pickTrack() async {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    final chosen = await showModalBottomSheet<TrackItem>(
+      context: context,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                color: colorScheme.secondary,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Text(
+              'Choose a Track',
+              style: TextStyle(
+                color: textTheme.titleMedium?.color,
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 320,
+              child: ListView.builder(
+                itemCount: kSampleTracks.length,
+                itemBuilder: (_, index) {
+                  final track = kSampleTracks[index];
+                  final isSelected = track.id == _selectedTrack.id;
+                  return ListTile(
+                    leading: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.asset(
+                        track.coverAsset,
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    title: Text(
+                      track.title,
+                      style: TextStyle(
+                        color: textTheme.bodyLarge?.color,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      track.artist,
+                      style: TextStyle(color: textTheme.bodySmall?.color),
+                    ),
+                    trailing: isSelected
+                        ? Icon(
+                            CupertinoIcons.checkmark_circle_fill,
+                            color: colorScheme.tertiary,
+                          )
+                        : Text(
+                            track.duration,
+                            style: TextStyle(
+                              color: textTheme.bodySmall?.color,
+                              fontSize: 12,
+                            ),
+                          ),
+                    onTap: () => Navigator.pop(sheetCtx, track),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (chosen != null && mounted) {
+      setState(() => _selectedTrack = chosen);
+    }
+  }
+
   Future<void> _sharePost() async {
     if (_captionController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -95,7 +186,9 @@ class _AddPostWidgetState extends State<AddPostWidget>
       authorId: uid,
       caption: _captionController.text.trim(),
       postImageUrl: imageUrl,
-      coverArtUrl: null,
+      coverArtUrl: _selectedTrack.coverUrl,
+      trackTitle: _selectedTrack.title,
+      trackArtist: _selectedTrack.artist,
     );
 
     if (mounted) {
@@ -202,7 +295,66 @@ class _AddPostWidgetState extends State<AddPostWidget>
                         ),
                       ),
 
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
+
+                      // Track selector chip
+                      InkWell(
+                        onTap: _pickTrack,
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: colorScheme.secondary.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.asset(
+                                  _selectedTrack.coverAsset,
+                                  width: 38,
+                                  height: 38,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _selectedTrack.title,
+                                      style: TextStyle(
+                                        color: textTheme.bodyLarge?.color,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    Text(
+                                      _selectedTrack.artist,
+                                      style: TextStyle(
+                                        color: textTheme.bodySmall?.color,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                'Change',
+                                style: TextStyle(
+                                  color: colorScheme.tertiary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
 
                       TextField(
                         controller: _captionController,

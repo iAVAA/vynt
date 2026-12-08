@@ -12,6 +12,7 @@ import 'package:vynt/controllers/theme_controller.dart';
 import 'package:vynt/providers/auth_provider.dart';
 import 'package:vynt/screens/login_pages/main_login_page.dart';
 import 'package:vynt/screens/nav_bar_pages/edit_profile_page.dart';
+import 'package:vynt/utils/app_routes.dart';
 import 'package:vynt/widgets/common/safe_network_image.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -34,7 +35,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (_) => const MainLoginPage()),
+      roundedPageRoute(const MainLoginPage()),
       (_) => false,
     );
   }
@@ -115,7 +116,7 @@ class _SettingsPageState extends State<SettingsPage> {
         Navigator.pop(context);
         Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (_) => const MainLoginPage()),
+          roundedPageRoute(const MainLoginPage()),
           (_) => false,
         );
       }
@@ -275,7 +276,7 @@ class _SettingsPageState extends State<SettingsPage> {
           GestureDetector(
             onTap: () => Navigator.push(
               context,
-              CupertinoPageRoute(builder: (_) => const EditProfilePage()),
+              roundedPageRoute(const EditProfilePage()),
             ),
             child: Container(
               margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
