@@ -22,38 +22,99 @@ class PostProvider extends ChangeNotifier {
         fetchPosts();
       } else {
         _posts = [];
+        _authorCache.clear();
+        _lastDoc = null;
+        _hasMore = true;
         notifyListeners();
       }
     });
   }
+
+  static const int _pageSize = 20;
+  DocumentSnapshot<Map<String, dynamic>>? _lastDoc;
+  bool _hasMore = true;
+  bool get hasMore => _hasMore;
+  bool _isLoadingMore = false;
+  bool get isLoadingMore => _isLoadingMore;
+
+  /// Cache of author profiles so the feed doesn't re-read the same user doc
+  /// for every post (saves Firestore reads).
+  final Map<String, Map<String, dynamic>> _authorCache = {};
 
   Future<void> fetchPosts() async {
     _isLoading = true;
     notifyListeners();
 
     try {
-      final snapshot = await _firestore.collection('posts').orderBy('createdAt', descending: true).get();
-      
-      List<PostModel> fetchedPosts = [];
-      for (var doc in snapshot.docs) {
-        final post = PostModel.fromMap(doc.data(), doc.id);
-        
-        // Fetch author details
-        final userDoc = await _firestore.collection('users').doc(post.authorId).get();
-        if (userDoc.exists) {
-          final authorData = userDoc.data()!;
-          post.authorUsername = authorData['username'];
-          post.authorProfileImageUrl = sanitizeImageUrl(authorData['profileImageUrl'] as String?);
-        }
-        fetchedPosts.add(post);
-      }
-      _posts = fetchedPosts;
+      final snapshot = await _firestore
+          .collection('posts')
+          .orderBy('createdAt', descending: true)
+          .limit(_pageSize)
+          .get();
+      _lastDoc = snapshot.docs.isNotEmpty ? snapshot.docs.last : null;
+      _hasMore = snapshot.docs.length == _pageSize;
+      _posts = await _hydrate(snapshot.docs);
     } catch (e) {
       debugPrint('Error fetching posts: $e');
     }
 
     _isLoading = false;
     notifyListeners();
+  }
+
+  /// Loads the next page of the feed (infinite scroll).
+  Future<void> loadMorePosts() async {
+    if (_isLoadingMore || !_hasMore || _lastDoc == null) return;
+    _isLoadingMore = true;
+    notifyListeners();
+    try {
+      final snapshot = await _firestore
+          .collection('posts')
+          .orderBy('createdAt', descending: true)
+          .startAfterDocument(_lastDoc!)
+          .limit(_pageSize)
+          .get();
+      if (snapshot.docs.isNotEmpty) _lastDoc = snapshot.docs.last;
+      _hasMore = snapshot.docs.length == _pageSize;
+      _posts = [..._posts, ...await _hydrate(snapshot.docs)];
+    } catch (e) {
+      debugPrint('Error loading more posts: $e');
+    }
+    _isLoadingMore = false;
+    notifyListeners();
+  }
+
+  Future<List<PostModel>> _hydrate(
+      List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) async {
+    final posts = docs.map((d) => PostModel.fromMap(d.data(), d.id)).toList();
+    await _loadAuthors(posts.map((p) => p.authorId));
+    for (final post in posts) {
+      final author = _authorCache[post.authorId];
+      if (author != null) {
+        post.authorUsername = author['username'] as String?;
+        post.authorProfileImageUrl =
+            sanitizeImageUrl(author['profileImageUrl'] as String?);
+      }
+    }
+    return posts;
+  }
+
+  /// Fetches missing author docs in batches of 30 (Firestore `whereIn` limit).
+  Future<void> _loadAuthors(Iterable<String> ids) async {
+    final missing = ids
+        .where((id) => id.isNotEmpty && !_authorCache.containsKey(id))
+        .toSet()
+        .toList();
+    for (var i = 0; i < missing.length; i += 30) {
+      final chunk = missing.sublist(i, (i + 30).clamp(0, missing.length));
+      final snap = await _firestore
+          .collection('users')
+          .where(FieldPath.documentId, whereIn: chunk)
+          .get();
+      for (final d in snap.docs) {
+        _authorCache[d.id] = d.data();
+      }
+    }
   }
 
   PostModel? getPost(String id) {

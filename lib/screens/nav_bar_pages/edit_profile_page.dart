@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -436,7 +436,7 @@ class _EditFieldWithSuffix extends StatelessWidget {
               style: TextStyle(color: textTheme.bodyLarge?.color, fontSize: 15),
             ),
           ),
-          if (suffix != null) suffix!,
+          ?suffix,
         ],
       ),
     );

@@ -3,8 +3,8 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -251,9 +251,9 @@ class _CustomChatInputState extends State<CustomChatInput>
           if (v != null) widget.onSendFile(v.path, v.name, 'video/mp4');
         },
         onFile: () async {
-          final r = await FilePicker.platform.pickFiles(allowMultiple: false);
-          if (r != null && r.files.isNotEmpty) {
-            final f = r.files.first;
+          final files = await FilePicker.pickFiles();
+          if (files.isNotEmpty) {
+            final f = files.first;
             if (f.path != null) {
               widget.onSendFile(f.path!, f.name,
                   f.extension != null ? 'application/${f.extension}' : null);
@@ -261,10 +261,10 @@ class _CustomChatInputState extends State<CustomChatInput>
           }
         },
         onAudio: () async {
-          final r = await FilePicker.platform
-              .pickFiles(type: FileType.audio, allowMultiple: false);
-          if (r != null && r.files.isNotEmpty) {
-            final f = r.files.first;
+          final files = await FilePicker.pickFiles(
+              type: FileType.audio);
+          if (files.isNotEmpty) {
+            final f = files.first;
             if (f.path != null) {
               widget.onSendFile(
                   f.path!, f.name, 'audio/${f.extension ?? 'mp3'}');
@@ -297,7 +297,7 @@ class _CustomChatInputState extends State<CustomChatInput>
           color: cs.secondary,
           border: Border(
             top: BorderSide(
-              color: cs.onSurface.withOpacity(0.08),
+              color: cs.onSurface.withValues(alpha: 0.08),
               width: 0.5,
             ),
           ),
@@ -327,7 +327,7 @@ class _CustomChatInputState extends State<CustomChatInput>
           child: Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [cs.tertiary, cs.tertiary.withOpacity(0.7)],
+                colors: [cs.tertiary, cs.tertiary.withValues(alpha: 0.7)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -345,10 +345,10 @@ class _CustomChatInputState extends State<CustomChatInput>
           child: Container(
             constraints: const BoxConstraints(maxHeight: 130),
             decoration: BoxDecoration(
-              color: cs.surface.withOpacity(0.55),
+              color: cs.surface.withValues(alpha: 0.55),
               borderRadius: BorderRadius.circular(26),
               border: Border.all(
-                color: cs.onSurface.withOpacity(0.1),
+                color: cs.onSurface.withValues(alpha: 0.1),
                 width: 0.5,
               ),
             ),
@@ -366,7 +366,7 @@ class _CustomChatInputState extends State<CustomChatInput>
               decoration: InputDecoration(
                 hintText: 'Message…',
                 hintStyle: TextStyle(
-                  color: tt.bodySmall?.color?.withOpacity(0.55),
+                  color: tt.bodySmall?.color?.withValues(alpha: 0.55),
                   fontSize: 15,
                 ),
                 border: InputBorder.none,
@@ -395,7 +395,7 @@ class _CustomChatInputState extends State<CustomChatInput>
                   child: Container(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        colors: [cs.tertiary, cs.tertiary.withOpacity(0.75)],
+                        colors: [cs.tertiary, cs.tertiary.withValues(alpha: 0.75)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
@@ -415,9 +415,9 @@ class _CustomChatInputState extends State<CustomChatInput>
                   onTap: _startRecording,
                   child: Container(
                     decoration: BoxDecoration(
-                      color: cs.surface.withOpacity(0.55),
+                      color: cs.surface.withValues(alpha: 0.55),
                       border: Border.all(
-                        color: cs.onSurface.withOpacity(0.15),
+                        color: cs.onSurface.withValues(alpha: 0.15),
                         width: 0.5,
                       ),
                       shape: BoxShape.circle,
@@ -449,8 +449,8 @@ class _CustomChatInputState extends State<CustomChatInput>
             height: 40,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.red.withOpacity(0.15),
-              border: Border.all(color: Colors.red.withOpacity(0.5), width: 1),
+              color: Colors.red.withValues(alpha: 0.15),
+              border: Border.all(color: Colors.red.withValues(alpha: 0.5), width: 1),
             ),
             child: const Icon(
               CupertinoIcons.xmark,
@@ -466,10 +466,10 @@ class _CustomChatInputState extends State<CustomChatInput>
           child: Container(
             height: 44,
             decoration: BoxDecoration(
-              color: cs.tertiary.withOpacity(0.1),
+              color: cs.tertiary.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(22),
               border: Border.all(
-                color: cs.tertiary.withOpacity(0.25),
+                color: cs.tertiary.withValues(alpha: 0.25),
                 width: 1,
               ),
             ),
@@ -479,7 +479,7 @@ class _CustomChatInputState extends State<CustomChatInput>
                 // Animated waveform
                 AnimatedBuilder(
                   animation: _waveCtrl,
-                  builder: (_, __) => _AnimatedWaveform(
+                  builder: (_, _) => _AnimatedWaveform(
                     animation: _waveCtrl,
                     color: cs.tertiary,
                   ),
@@ -522,7 +522,7 @@ class _CustomChatInputState extends State<CustomChatInput>
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: LinearGradient(
-                colors: [cs.tertiary, cs.tertiary.withOpacity(0.7)],
+                colors: [cs.tertiary, cs.tertiary.withValues(alpha: 0.7)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -670,7 +670,7 @@ class _AttachmentSheet extends StatelessWidget {
               width: 36,
               height: 4,
               decoration: BoxDecoration(
-                color: cs.onSurface.withOpacity(0.2),
+                color: cs.onSurface.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -701,7 +701,7 @@ class _AttachmentSheet extends StatelessWidget {
               child: Container(
                 height: 50,
                 decoration: BoxDecoration(
-                  color: cs.surface.withOpacity(0.6),
+                  color: cs.surface.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Center(
@@ -757,10 +757,10 @@ class _AttachTile extends StatelessWidget {
               width: 58,
               height: 58,
               decoration: BoxDecoration(
-                color: option.color.withOpacity(0.15),
+                color: option.color.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: option.color.withOpacity(0.3),
+                  color: option.color.withValues(alpha: 0.3),
                   width: 1,
                 ),
               ),

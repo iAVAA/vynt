@@ -1,5 +1,4 @@
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 
 /// Builds a Cupertino-style slide transition with rounded corners while
 /// animating, giving every page push a smooth sheet-like feel.

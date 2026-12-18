@@ -1,8 +1,8 @@
 import 'dart:ui';
 
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:rounded_loading_button_plus/rounded_loading_button.dart';
 
 import 'package:vynt/screens/login_pages/login_page.dart';

@@ -1,7 +1,7 @@
 import 'dart:ui';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -177,7 +177,7 @@ class _AddPostWidgetState extends State<AddPostWidget>
       imageUrl = await FirebaseService().uploadImageBytes(
         _selectedImageBytes!,
         _selectedImageName ?? 'post.jpg',
-        'post_images',
+        'post_images/${FirebaseAuth.instance.currentUser!.uid}',
       );
     }
 

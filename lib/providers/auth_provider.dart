@@ -1,3 +1,4 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -86,16 +87,39 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  static bool _googleInitialized = false;
+
+  /// Runs the Google sign-in flow and returns a Firebase credential, or null
+  /// if the user cancelled.
+  static Future<OAuthCredential?> googleCredential() async {
+    final google = GoogleSignIn.instance;
+    if (!_googleInitialized) {
+      final serverClientId = dotenv.env['GOOGLE_SERVER_CLIENT_ID'];
+      await google.initialize(
+        serverClientId:
+            (serverClientId?.isNotEmpty ?? false) ? serverClientId : null,
+      );
+      _googleInitialized = true;
+    }
+    try {
+      final account = await google.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null) return null;
+      return GoogleAuthProvider.credential(idToken: idToken);
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return null;
+      rethrow;
+    }
+  }
+
   Future<bool> signInWithGoogle() async {
     setLoading(true);
     try {
-      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
-      final GoogleSignInAuthentication? googleAuth = await googleUser?.authentication;
-
-      final credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth?.accessToken,
-        idToken: googleAuth?.idToken,
-      );
+      final credential = await googleCredential();
+      if (credential == null) {
+        setLoading(false);
+        return false;
+      }
 
       UserCredential userCredential = await _auth.signInWithCredential(credential);
       await _saveSocialUserData(userCredential.user);

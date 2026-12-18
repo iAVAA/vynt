@@ -21,7 +21,7 @@ class ChatProvider extends ChangeNotifier {
   Stream<List<Map<String, dynamic>>> getUsersStream() {
     if (currentUserId == null) return const Stream.empty();
 
-    return _firestore.collection('users').snapshots().map((snapshot) {
+    return _firestore.collection('users').limit(50).snapshots().map((snapshot) {
       return snapshot.docs
           .where((doc) => doc.id != currentUserId)
           .map((doc) => doc.data())

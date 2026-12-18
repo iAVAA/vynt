@@ -1,7 +1,7 @@
 import 'dart:ui';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -34,7 +34,7 @@ class _PostWidgetState extends State<PostWidget> {
   void _handleShare() {
     final author = widget.post.authorUsername ?? 'Someone';
     final caption = widget.post.caption;
-    Share.share('$author on Vynt: $caption', subject: 'Vynt Post');
+    SharePlus.instance.share(ShareParams(text: '$author on Vynt: $caption', subject: 'Vynt Post'));
   }
 
   void _openComments() {
@@ -194,7 +194,7 @@ class UserInfoRow extends StatelessWidget {
               onTap: () {
                 Navigator.pop(sheetCtx);
                 final author = post.authorUsername ?? 'Someone';
-                Share.share('$author on Vynt: ${post.caption}', subject: 'Vynt Post');
+                SharePlus.instance.share(ShareParams(text: '$author on Vynt: ${post.caption}', subject: 'Vynt Post'));
               },
             ),
             ListTile(

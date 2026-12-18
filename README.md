@@ -19,7 +19,7 @@ Vynt is a dynamic social media application centered around music, allowing users
 
 
 ### Prerequisites
-- Flutter SDK (version 3.24.4)
+- Flutter SDK (stable, 3.50+)
 - Dart SDK
 - Node.js
 - Firebase CLI
@@ -49,13 +49,24 @@ Vynt is a dynamic social media application centered around music, allowing users
 1. Run the application:
     ```bash
     flutter run
-2. Build the application for Android:
+2. Build for Android or iOS:
+    ```bash
+    flutter build apk --release
+    flutter build ios --release
+    ```
 
-To build the APK you must modify the android/gradle.properties file and **modify** the following line:
+Firebase is configured from Dart (`lib/firebase_options.dart`), with API keys read from a local `.env` file. `google-services.json` and `GoogleService-Info.plist` are optional.
+
+### Backend rules tests
+
+Firestore and Storage security rules are covered by emulator tests (needs JDK 25+ and `firebase-tools`):
+```bash
+cd rules_tests && npm install && npm test
 ```
-org.gradle.java.home=YOUR_JAVA_HOME
-```
-Then you can build it for android.
+
+### Deploy
+
+`.github/workflows/main.yml` runs on pushes to `master` and `alpha_ver`: analyze + tests, rules tests, an Android APK and an unsigned iOS build, uploaded as workflow artifacts. Android release signing is used when the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets are set.
 
 ### License
 Copyright (C) Vynt - All Rights Reserved

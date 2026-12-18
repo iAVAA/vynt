@@ -1,10 +1,9 @@
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:provider/provider.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
@@ -75,16 +74,12 @@ class _SettingsPageState extends State<SettingsPage> {
         final ok = await _confirmReauth('Google');
         if (!ok) return;
         _showLoading('Signing in with Google…');
-        final gUser = await GoogleSignIn().signIn();
-        final gAuth = await gUser?.authentication;
-        if (gAuth == null) {
+        final gCred = await AuthProvider.googleCredential();
+        if (gCred == null) {
           if (mounted) Navigator.pop(context);
           return;
         }
-        credential = GoogleAuthProvider.credential(
-          accessToken: gAuth.accessToken,
-          idToken: gAuth.idToken,
-        );
+        credential = gCred;
       } else if (providers.contains('apple.com')) {
         final ok = await _confirmReauth('Apple');
         if (!ok) return;

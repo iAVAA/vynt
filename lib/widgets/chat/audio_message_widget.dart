@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_chat_types/flutter_chat_types.dart' as types;
 
 /// Audio bubble rendered inside flutter_chat_ui via audioMessageBuilder.
@@ -77,7 +77,7 @@ class _AudioMessageWidgetState extends State<AudioMessageWidget> {
     final isMe = widget.isCurrentUser;
     final accent = isMe ? Colors.white : Theme.of(context).colorScheme.tertiary;
     final textColor = isMe
-        ? Colors.white.withOpacity(0.9)
+        ? Colors.white.withValues(alpha: 0.9)
         : Theme.of(context).textTheme.bodyMedium?.color ?? Colors.grey;
 
     final progress = _duration.inMilliseconds > 0
@@ -100,8 +100,8 @@ class _AudioMessageWidgetState extends State<AudioMessageWidget> {
               height: 40,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: accent.withOpacity(isMe ? 0.25 : 0.15),
-                border: Border.all(color: accent.withOpacity(0.5), width: 1.5),
+                color: accent.withValues(alpha: isMe ? 0.25 : 0.15),
+                border: Border.all(color: accent.withValues(alpha: 0.5), width: 1.5),
               ),
               child: Icon(
                 isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
@@ -179,7 +179,7 @@ class _WaveformBar extends StatelessWidget {
             decoration: BoxDecoration(
               color: filled
                   ? color
-                  : color.withOpacity(0.3),
+                  : color.withValues(alpha: 0.3),
               borderRadius: BorderRadius.circular(2),
             ),
           );

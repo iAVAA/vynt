@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:vynt/screens/subscreens/message_page.dart';
 import 'package:vynt/widgets/nav_bar_widgets/application_bar.dart';
