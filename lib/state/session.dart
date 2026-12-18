@@ -179,7 +179,8 @@ class Session extends ChangeNotifier {
 
   Future<void> signOut() async {
     try {
-      await GoogleSignIn.instance.signOut();
+      // Never let Google (which may not be initialized) block signing out.
+      await GoogleSignIn.instance.signOut().timeout(const Duration(seconds: 3));
     } catch (_) {}
     await _auth.signOut();
   }
@@ -187,8 +188,22 @@ class Session extends ChangeNotifier {
   /// Deletes the Firebase account. Firebase may require a recent sign-in;
   /// in that case the caller asks the user to sign in again.
   Future<String?> deleteAccount() async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+    // Firebase only deletes accounts signed in during the last few minutes.
+    // Check first, so we never wipe the data and then fail to remove the login.
+    final last = user.metadata.lastSignInTime;
+    if (last == null || DateTime.now().difference(last) > const Duration(minutes: 4)) {
+      return 'For your security, sign out and back in, then delete your account.';
+    }
     try {
-      await _auth.currentUser?.delete();
+      await users.deleteAllData(user.uid);
+    } catch (e) {
+      debugPrint('Deleting account data failed: $e');
+      return 'Couldn’t delete your data. Check your connection and try again.';
+    }
+    try {
+      await user.delete();
       return null;
     } on FirebaseAuthException catch (e) {
       if (e.code == 'requires-recent-login') {

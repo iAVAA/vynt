@@ -136,6 +136,35 @@ class UsersRepo {
     return (followers: results[0].count ?? 0, following: results[1].count ?? 0);
   }
 
+  // ── Account deletion ────────────────────────────────────────────────────
+
+  /// Removes the profile and everything this user created that the rules let
+  /// them delete: posts, follows, saved music and private docs.
+  Future<void> deleteAllData(String uid) async {
+    Future<void> deleteAll(Query<Map<String, dynamic>> q) async {
+      while (true) {
+        final snap = await q.limit(200).get();
+        if (snap.docs.isEmpty) return;
+        final batch = _db.batch();
+        for (final d in snap.docs) {
+          batch.delete(d.reference);
+        }
+        await batch.commit();
+        if (snap.docs.length < 200) return;
+      }
+    }
+
+    await deleteAll(_db.collection('posts').where('authorId', isEqualTo: uid));
+    final following = await _users.doc(uid).collection('following').get();
+    for (final d in following.docs) {
+      await unfollow(uid, d.id);
+    }
+    await deleteAll(_users.doc(uid).collection('saved'));
+    await deleteAll(_users.doc(uid).collection('private'));
+    await _users.doc(uid).delete();
+    _cache.remove(uid);
+  }
+
   // ── Now playing ───────────────────────────────────────────────────────────
 
   Future<void> setNowPlaying(String uid, Track? track, {String? roomId}) =>
@@ -147,7 +176,9 @@ class UsersRepo {
                 'at': FieldValue.serverTimestamp(),
                 'roomId': ?roomId,
               },
-      }, SetOptions(merge: true));
+        // mergeFields replaces the whole map; plain merge would keep a stale
+        // roomId from an earlier room inside it.
+      }, SetOptions(mergeFields: ['nowPlaying']));
 
   // ── Saved music (library) ─────────────────────────────────────────────────
 

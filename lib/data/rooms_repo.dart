@@ -116,9 +116,15 @@ class RoomsRepo {
       });
 
   /// Moves to the next queued track (or stops when the queue is empty).
-  Future<void> next(String roomId) => _db.runTransaction((tx) async {
+  ///
+  /// With [ifTrackId]/[ifStateAt] it only advances if the room is still in that
+  /// state, so several devices racing to advance skip only one song.
+  Future<void> next(String roomId, {String? ifTrackId, DateTime? ifStateAt}) => _db.runTransaction((tx) async {
         final snap = await tx.get(_rooms.doc(roomId));
+        if (!snap.exists) return;
         final room = Room.fromDoc(snap);
+        if (ifTrackId != null && room.track?.id != ifTrackId) return;
+        if (ifStateAt != null && room.stateAt?.millisecondsSinceEpoch != ifStateAt.millisecondsSinceEpoch) return;
         if (room.queue.isEmpty) {
           tx.update(snap.reference, {
             'isPlaying': false,

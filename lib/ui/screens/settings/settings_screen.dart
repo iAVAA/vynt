@@ -71,10 +71,12 @@ class SettingsScreen extends StatelessWidget {
               onTap: () async {
                 final ok = await confirm(context, title: 'Sign out?', message: 'You can sign back in any time.', confirmLabel: 'Sign out');
                 if (!ok || !context.mounted) return;
+                // Grab everything before popping: this screen's context goes away.
+                final session = context.read<Session>();
+                final nav = Navigator.of(context);
                 await context.read<PlayerService>().stop();
-                if (!context.mounted) return;
-                Navigator.of(context).popUntil((r) => r.isFirst);
-                await context.read<Session>().signOut();
+                nav.popUntil((r) => r.isFirst);
+                await session.signOut();
               },
             ),
             ListTile(

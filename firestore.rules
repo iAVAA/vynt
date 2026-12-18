@@ -21,7 +21,8 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if isMe(userId) && request.resource.data.uid == userId;
       allow update: if isMe(userId) && request.resource.data.uid == userId;
-      allow delete: if false;
+      // Account deletion removes the profile too.
+      allow delete: if isMe(userId);
 
       // users/{a}/following/{b} is written by a; users/{b}/followers/{a} too.
       match /following/{otherId} {
@@ -113,6 +114,14 @@ service cloud.firestore {
       function isHost() { return signedIn() && resource.data.hostId == request.auth.uid; }
       function isMember() { return signedIn() && request.auth.uid in resource.data.memberIds; }
       function canDj() { return isMember() && resource.data.get('djMode', 'host') == 'everyone'; }
+      // The current song finished more than 3s ago (previews are 30s long).
+      function trackEnded() {
+        let d = resource.data;
+        let full = d.get('track', {}).get('durationMs', 0);
+        let len = d.get('fullTracks', false) == true && full > 0 ? full : 30000;
+        return d.get('isPlaying', false) == true && d.get('track', null) != null
+          && request.time > d.stateAt + duration.value(len - d.get('positionMs', 0) + 3000, 'ms');
+      }
       function playbackKeys() {
         return ['track', 'isPlaying', 'positionMs', 'stateAt', 'lastActive', 'queue', 'fullTracks'];
       }
@@ -128,6 +137,8 @@ service cloud.firestore {
                       (isHost() && !changed().hasAny(['hostId']))
                       // DJs (when everyone can DJ) control playback and queue.
                       || (canDj() && changed().hasOnly(playbackKeys()))
+                      // Members may advance a finished song when the host is away.
+                      || (isMember() && trackEnded() && changed().hasOnly(playbackKeys()))
                       // Anyone can join or leave, with their own uid only.
                       || (changed().hasOnly(['memberIds', 'lastActive']) && onlyToggledSelf('memberIds'))
                       // Members re-joining just refresh activity.

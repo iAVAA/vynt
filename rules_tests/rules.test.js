@@ -13,6 +13,7 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  Timestamp,
 } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
 
@@ -48,6 +49,10 @@ describe('users', () => {
   it('only lets owners write their profile', async () => {
     await assertSucceeds(updateDoc(doc(db('alice'), 'users/alice'), { bio: 'x' }));
     await assertFails(updateDoc(doc(db('bob'), 'users/alice'), { bio: 'x' }));
+  });
+  it('only lets owners delete their profile', async () => {
+    await assertFails(deleteDoc(doc(db('bob'), 'users/alice')));
+    await assertSucceeds(deleteDoc(doc(db('alice'), 'users/alice')));
   });
 });
 
@@ -122,6 +127,21 @@ describe('rooms', () => {
     await assertFails(updateDoc(doc(db('eve'), 'rooms/r1'), { queue: [{ id: '1', title: 't' }, { id: '2', title: 'u' }] }));
     await updateDoc(doc(db('alice'), 'rooms/r1'), { djMode: 'everyone' });
     await assertSucceeds(updateDoc(doc(db('bob'), 'rooms/r1'), { isPlaying: true, positionMs: 0 }));
+  });
+  it('members can advance a finished song when the host is away', async () => {
+    const setState = (secondsAgo) => env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'rooms/r1'), {
+      memberIds: ['alice', 'bob'], isPlaying: true, positionMs: 0,
+      track: { id: 't1', title: 'x', durationMs: 200000 },
+      stateAt: Timestamp.fromMillis(Date.now() - secondsAgo * 1000),
+    }));
+    const advance = (uid) => updateDoc(doc(db(uid), 'rooms/r1'), { track: { id: 't2', title: 'y' }, positionMs: 0, stateAt: Timestamp.now() });
+    await setState(10); // preview still playing
+    await assertFails(advance('bob'));
+    await setState(40); // 30s preview ended
+    await assertFails(advance('eve')); // not a member
+    await assertSucceeds(advance('bob'));
+    await setState(40);
+    await assertFails(updateDoc(doc(db('bob'), 'rooms/r1'), { djMode: 'everyone' }));
   });
   it('only members can chat, only the host can close', async () => {
     await assertFails(setDoc(doc(db('eve'), 'rooms/r1/messages/m'), { authorId: 'eve', text: 'hi' }));

@@ -163,7 +163,7 @@ class _Header extends StatelessWidget {
                     children: [
                       _Stat(
                         value: snap.data?.followers,
-                        label: 'Followers',
+                        label: snap.data?.followers == 1 ? 'Follower' : 'Followers',
                         onTap: () => push(context, FollowListScreen(uid: user.uid, followers: true)),
                       ),
                       _Stat(

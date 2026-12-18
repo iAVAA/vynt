@@ -50,7 +50,11 @@ class RoomSession extends ChangeNotifier {
 
   Future<void> start() async {
     await rooms.syncClock(me.uid).catchError((_) {});
-    await rooms.join(roomId, me.uid);
+    try {
+      await rooms.join(roomId, me.uid);
+    } catch (_) {
+      // The room was closed before we got here: the watcher below shows that.
+    }
     player.roomId = roomId;
     _sub = rooms.watch(roomId).listen(_onRoom);
     _driftTimer = Timer.periodic(const Duration(seconds: 5), (_) => _apply(force: false));
@@ -60,6 +64,7 @@ class RoomSession extends ChangeNotifier {
     if (r == null) {
       _closed = true;
       _room = null;
+      if (player.roomId == roomId) player.roomId = null;
       player.stop();
       notifyListeners();
       return;
@@ -106,16 +111,29 @@ class RoomSession extends ChangeNotifier {
     player.preferSpotify = prevPrefer;
   }
 
-  /// The host's device moves the room to the next track when one ends.
+  /// The host's device moves the room to the next track when one ends. If the
+  /// host's phone is asleep or offline, any member steps in after a short
+  /// grace period, so the room never gets stuck at the end of a song.
   void _scheduleAdvance() {
     _advanceTimer?.cancel();
     final r = _room;
-    if (r == null || !isHost || !r.isPlaying || r.track == null) return;
+    if (r == null || !r.isPlaying || r.track == null) return;
+    final canAdvance = isHost || canControl || r.memberIds.contains(me.uid);
+    if (!canAdvance) return;
+    final grace = (isHost || canControl) ? _hostGrace : _memberGrace;
     final remaining = r.trackLength - r.positionAt(rooms.serverNow);
-    _advanceTimer = Timer(remaining.isNegative ? Duration.zero : remaining + const Duration(milliseconds: 400), () {
-      rooms.next(roomId).catchError((Object e) => debugPrint('advance failed: $e'));
+    final trackId = r.track!.id;
+    final stateAt = r.stateAt;
+    _advanceTimer = Timer(remaining.isNegative ? grace : remaining + grace, () {
+      rooms
+          .next(roomId, ifTrackId: trackId, ifStateAt: stateAt)
+          .catchError((Object e) => debugPrint('advance failed: $e'));
     });
   }
+
+  static const _hostGrace = Duration(milliseconds: 400);
+  // Must stay above the 3s the security rules require before a member may advance.
+  static const _memberGrace = Duration(seconds: 5);
 
   void setListening(bool on) {
     _listening = on;
@@ -160,6 +178,12 @@ class RoomSession extends ChangeNotifier {
   Future<void> say(String text, {bool reaction = false}) => rooms.say(roomId, me, text, reaction: reaction);
 
   Future<void> leave() async {
+    // Stop following the room first, or the snapshot our own leave triggers
+    // would start the music again.
+    _listening = false;
+    await _sub?.cancel();
+    _sub = null;
+    _driftTimer?.cancel();
     _advanceTimer?.cancel();
     player.roomId = null;
     await player.stop();

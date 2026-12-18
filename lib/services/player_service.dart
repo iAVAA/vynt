@@ -61,7 +61,16 @@ class PlayerService extends ChangeNotifier {
 
   /// Set while playback is driven by a listening room, so presence can
   /// show "in a room" with a join button.
-  String? roomId;
+  String? get roomId => _roomId;
+  String? _roomId;
+  set roomId(String? id) {
+    final left = _roomId != null && id == null;
+    _roomId = id;
+    if (left) onRoomLeft?.call();
+  }
+
+  /// Called when this device stops following a listening room.
+  VoidCallback? onRoomLeft;
 
   Future<void> loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();

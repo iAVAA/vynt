@@ -65,11 +65,13 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final uid = context.select<Session, String?>((s) => s.uid);
+    // Signing out rebuilds this once before the welcome screen replaces it.
+    if (uid == null) return const Scaffold();
     final pages = <Widget>[
       const FeedScreen(),
       const DiscoverScreen(),
       const RoomsScreen(),
-      ProfileScreen(uid: uid ?? '', isTab: true),
+      ProfileScreen(uid: uid, isTab: true),
     ];
     return TabScroll(
       controllers: _controllers,

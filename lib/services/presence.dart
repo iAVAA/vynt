@@ -29,6 +29,8 @@ class Presence with WidgetsBindingObserver {
     if (!identical(player, _player)) {
       _player = player;
       player.onTrackStarted = (t) => publish(t, roomId: player.roomId);
+      // Don't keep showing a "Join" button for a room you've left.
+      player.onRoomLeft = clear;
     }
     _restartPoll();
   }
@@ -43,6 +45,14 @@ class Presence with WidgetsBindingObserver {
     _lastKey = key;
     _lastWrite = now;
     users.setNowPlaying(uid, t, roomId: roomId).catchError((Object _) {});
+  }
+
+  /// Removes the "listening now" card, e.g. after leaving a room.
+  void clear() {
+    final uid = _uid;
+    if (uid == null) return;
+    _lastKey = null;
+    users.setNowPlaying(uid, null).catchError((Object _) {});
   }
 
   void _restartPoll() {

@@ -116,20 +116,28 @@ class _RoomView extends StatelessWidget {
         ),
         body: Stack(
           children: [
-            ListView(
-              padding: const EdgeInsets.only(bottom: 120),
+            // The composer sits below the list (not over it), so the chat
+            // field stays visible above the keyboard.
+            Column(
               children: [
-                _Turntable(room: room),
-                _NowLine(room: room),
-                _ListeningMode(room: room),
-                if (session.canControl) _Controls(room: room),
-                _Members(room: room),
-                _Queue(room: room),
-                const _Chat(),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.only(bottom: VyntSpace.lg),
+                    children: [
+                      _Turntable(room: room),
+                      _NowLine(room: room),
+                      _ListeningMode(room: room),
+                      if (session.canControl) _Controls(room: room),
+                      _Members(room: room),
+                      _Queue(room: room),
+                      const _Chat(),
+                    ],
+                  ),
+                ),
+                const _Composer(),
               ],
             ),
             const Positioned.fill(child: IgnorePointer(child: _FloatingReactions())),
-            const Positioned(left: 0, right: 0, bottom: 0, child: _ReactBar()),
           ],
         ),
       ),
@@ -521,66 +529,29 @@ class _Queue extends StatelessWidget {
   }
 }
 
-class _Chat extends StatefulWidget {
+class _Chat extends StatelessWidget {
   const _Chat();
-
-  @override
-  State<_Chat> createState() => _ChatState();
-}
-
-class _ChatState extends State<_Chat> {
-  final _text = TextEditingController();
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final session = context.read<RoomSession>();
     final t = Theme.of(context).textTheme;
+    final muted = VyntPalette.of(context).textMuted;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionHeader('Chat'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: VyntSpace.page),
-          child: TextField(
-            controller: _text,
-            maxLength: 300,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              hintText: 'Say something to the room',
-              counterText: '',
-              suffixIcon: IconButton(
-                tooltip: 'Send',
-                icon: const Icon(Icons.arrow_upward_rounded, color: VyntColors.magenta),
-                onPressed: () {
-                  final v = _text.text.trim();
-                  if (v.isEmpty) return;
-                  session.say(v);
-                  _text.clear();
-                },
-              ),
-            ),
-            onSubmitted: (v) {
-              if (v.trim().isEmpty) return;
-              session.say(v.trim());
-              _text.clear();
-            },
-          ),
-        ),
         StreamBuilder<List<RoomMessage>>(
           stream: context.read<RoomsRepo>().messages(session.roomId),
           builder: (context, snap) {
             final msgs = (snap.data ?? const <RoomMessage>[]).where((m) => !m.isReaction).take(30).toList();
             return Padding(
-              padding: const EdgeInsets.fromLTRB(VyntSpace.page, VyntSpace.md, VyntSpace.page, 0),
+              padding: const EdgeInsets.symmetric(horizontal: VyntSpace.page),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (msgs.isEmpty)
+                    Text('No messages yet. Say hi below.', style: t.bodySmall?.copyWith(color: muted)),
                   for (final m in msgs)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -601,8 +572,31 @@ class _ChatState extends State<_Chat> {
 
 const _reactions = ['🔥', '❤️', '🙌', '😮', '💃', '🎶'];
 
-class _ReactBar extends StatelessWidget {
-  const _ReactBar();
+/// Reactions and the chat field, pinned to the bottom of the room.
+class _Composer extends StatefulWidget {
+  const _Composer();
+
+  @override
+  State<_Composer> createState() => _ComposerState();
+}
+
+class _ComposerState extends State<_Composer> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _send(RoomSession session) {
+    final v = _text.text.trim();
+    if (v.isEmpty) return;
+    session.say(v).catchError((Object _) {
+      if (mounted) showToast(context, 'Message didn’t send. Try again.');
+    });
+    _text.clear();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -611,25 +605,48 @@ class _ReactBar extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Container(
-        margin: const EdgeInsets.all(VyntSpace.md),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        margin: const EdgeInsets.fromLTRB(VyntSpace.md, 0, VyntSpace.md, VyntSpace.md),
+        padding: const EdgeInsets.fromLTRB(VyntSpace.md, 4, 4, 8),
         decoration: BoxDecoration(
           color: palette.raised.withValues(alpha: 0.95),
-          borderRadius: BorderRadius.circular(VyntRadii.pill),
+          borderRadius: BorderRadius.circular(VyntRadii.lg),
           border: Border.all(color: palette.line),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            for (final r in _reactions)
-              IconButton(
-                tooltip: 'React $r',
-                onPressed: () {
-                  HapticFeedback.lightImpact();
-                  session.say(r, reaction: true);
-                },
-                icon: Text(r, style: const TextStyle(fontSize: 24)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                for (final r in _reactions)
+                  IconButton(
+                    tooltip: 'React $r',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      session.say(r, reaction: true).catchError((Object _) {});
+                    },
+                    icon: Text(r, style: const TextStyle(fontSize: 22)),
+                  ),
+              ],
+            ),
+            TextField(
+              controller: _text,
+              maxLength: 300,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.send,
+              decoration: InputDecoration(
+                hintText: 'Say something to the room',
+                counterText: '',
+                isDense: true,
+                suffixIcon: IconButton(
+                  tooltip: 'Send',
+                  icon: const Icon(Icons.arrow_upward_rounded, color: VyntColors.magenta),
+                  onPressed: () => _send(session),
+                ),
               ),
+              onSubmitted: (_) => _send(session),
+            ),
           ],
         ),
       ),

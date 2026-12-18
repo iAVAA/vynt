@@ -111,7 +111,7 @@ class _FeedAppBar extends StatelessWidget {
       title: const Wordmark(size: 26),
       actions: [
         StreamBuilder<List<ChatThread>>(
-          stream: context.read<ChatsRepo>().threads(uid),
+          stream: uid.isEmpty ? const Stream.empty() : context.read<ChatsRepo>().threads(uid),
           builder: (context, snap) {
             final unread = snap.data?.where((c) => c.unreadFor(uid)).length ?? 0;
             return IconButton(
