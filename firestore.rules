@@ -22,6 +22,25 @@ service cloud.firestore {
       allow create: if isMe(userId) && request.resource.data.uid == userId;
       allow update: if isMe(userId) && request.resource.data.uid == userId;
       allow delete: if false;
+
+      // users/{a}/following/{b} is written by a; users/{b}/followers/{a} too.
+      match /following/{otherId} {
+        allow read: if signedIn();
+        allow create, delete: if isMe(userId) && otherId != userId;
+        allow update: if false;
+      }
+      match /followers/{followerId} {
+        allow read: if signedIn();
+        allow create, delete: if isMe(followerId) && followerId != userId;
+        allow update: if false;
+      }
+      // Saved songs/albums and private scratch docs: owner only.
+      match /saved/{itemId} {
+        allow read, write: if isMe(userId);
+      }
+      match /private/{docId} {
+        allow read, write: if isMe(userId);
+      }
     }
 
     // ── Posts ──────────────────────────────────────────────────────────────
@@ -31,14 +50,20 @@ service cloud.firestore {
                     && request.resource.data.authorId == request.auth.uid
                     && request.resource.data.caption is string
                     && request.resource.data.caption.size() <= 2200
-                    && request.resource.data.get('likes', []).size() == 0;
+                    && request.resource.data.get('likes', []).size() == 0
+                    && request.resource.data.get('commentCount', 0) == 0;
       allow update: if signedIn() && (
-                      // Author may edit, but never reassign or touch likes.
+                      // Author may edit, but never reassign or touch counters.
                       (resource.data.authorId == request.auth.uid
-                        && !changed().hasAny(['authorId', 'likes']))
+                        && !changed().hasAny(['authorId', 'likes', 'commentCount']))
                       ||
                       // Anyone may like/unlike, only with their own uid.
                       (changed().hasOnly(['likes']) && onlyToggledSelf('likes'))
+                      ||
+                      // Comment counter moves by exactly one.
+                      (changed().hasOnly(['commentCount'])
+                        && (request.resource.data.commentCount - resource.data.get('commentCount', 0) == 1
+                          || request.resource.data.commentCount - resource.data.get('commentCount', 0) == -1))
                     );
       allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
 
@@ -47,6 +72,7 @@ service cloud.firestore {
         allow create: if signedIn()
                       && request.resource.data.authorId == request.auth.uid
                       && request.resource.data.text is string
+                      && request.resource.data.text.size() > 0
                       && request.resource.data.text.size() <= 1000;
         allow update: if false;
         // Comment author or post author can delete.
@@ -66,7 +92,7 @@ service cloud.firestore {
       allow create: if signedIn()
                     && request.auth.uid in request.resource.data.users
                     && request.resource.data.users.size() == 2;
-      // Members can update metadata (lastMessage, updatedAt...) but not membership.
+      // Members can update metadata (lastMessage, readAt...) but not membership.
       allow update: if isMember() && !changed().hasAny(['users']);
       allow delete: if false;
 
@@ -78,6 +104,49 @@ service cloud.firestore {
         allow read: if chatMember();
         allow create: if chatMember()
                       && request.resource.data.authorId == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    // ── Listening rooms ────────────────────────────────────────────────────
+    match /rooms/{roomId} {
+      function isHost() { return signedIn() && resource.data.hostId == request.auth.uid; }
+      function isMember() { return signedIn() && request.auth.uid in resource.data.memberIds; }
+      function canDj() { return isMember() && resource.data.get('djMode', 'host') == 'everyone'; }
+      function playbackKeys() {
+        return ['track', 'isPlaying', 'positionMs', 'stateAt', 'lastActive', 'queue', 'fullTracks'];
+      }
+
+      allow read: if signedIn();
+      allow create: if signedIn()
+                    && request.resource.data.hostId == request.auth.uid
+                    && request.resource.data.memberIds == [request.auth.uid]
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() <= 60;
+      allow update: if signedIn() && (
+                      // Host controls everything but ownership.
+                      (isHost() && !changed().hasAny(['hostId']))
+                      // DJs (when everyone can DJ) control playback and queue.
+                      || (canDj() && changed().hasOnly(playbackKeys()))
+                      // Anyone can join or leave, with their own uid only.
+                      || (changed().hasOnly(['memberIds', 'lastActive']) && onlyToggledSelf('memberIds'))
+                      // Members re-joining just refresh activity.
+                      || (isMember() && changed().hasOnly(['lastActive']))
+                      // Members can add one song to the queue.
+                      || (isMember() && changed().hasOnly(['queue', 'lastActive'])
+                          && request.resource.data.queue.size() == resource.data.get('queue', []).size() + 1
+                          && request.resource.data.queue.size() <= 50)
+                    );
+      allow delete: if isHost();
+
+      match /messages/{messageId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+                      && request.resource.data.authorId == request.auth.uid
+                      && request.resource.data.text is string
+                      && request.resource.data.text.size() > 0
+                      && request.resource.data.text.size() <= 300
+                      && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberIds;
         allow update, delete: if false;
       }
     }

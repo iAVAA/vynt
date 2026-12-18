@@ -6,6 +6,7 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
+  deleteDoc,
   arrayRemove,
   arrayUnion,
   doc,
@@ -32,6 +33,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'users/alice'), { uid: 'alice', username: 'alice' });
     await setDoc(doc(db, 'posts/p1'), { authorId: 'alice', caption: 'hi', likes: ['carol'] });
     await setDoc(doc(db, 'chats/c1'), { users: ['alice', 'bob'] });
+    await setDoc(doc(db, 'rooms/r1'), { hostId: 'alice', name: 'r', memberIds: ['alice'], djMode: 'host', queue: [], isPlaying: false });
   });
 });
 
@@ -79,6 +81,53 @@ describe('chats', () => {
   it('members cannot change membership', async () => {
     await assertFails(updateDoc(doc(db('bob'), 'chats/c1'), { users: ['bob', 'eve'] }));
     await assertSucceeds(updateDoc(doc(db('bob'), 'chats/c1'), { lastMessage: { text: 'yo' } }));
+  });
+});
+
+describe('follows & library', () => {
+  it('only you can follow as yourself', async () => {
+    await assertSucceeds(setDoc(doc(db('bob'), 'users/bob/following/alice'), { at: 1 }));
+    await assertSucceeds(setDoc(doc(db('bob'), 'users/alice/followers/bob'), { at: 1 }));
+    await assertFails(setDoc(doc(db('eve'), 'users/bob/following/alice'), { at: 1 }));
+    await assertFails(setDoc(doc(db('eve'), 'users/alice/followers/bob'), { at: 1 }));
+  });
+  it('saved items are private', async () => {
+    await assertSucceeds(setDoc(doc(db('bob'), 'users/bob/saved/t_1'), { kind: 'track' }));
+    await assertFails(getDoc(doc(db('eve'), 'users/bob/saved/t_1')));
+  });
+});
+
+describe('comment counter', () => {
+  it('moves by one only', async () => {
+    await assertSucceeds(updateDoc(doc(db('bob'), 'posts/p1'), { commentCount: 1 }));
+    await assertFails(updateDoc(doc(db('bob'), 'posts/p1'), { commentCount: 50 }));
+  });
+});
+
+describe('rooms', () => {
+  it('anyone can join and leave as themselves', async () => {
+    await assertSucceeds(updateDoc(doc(db('bob'), 'rooms/r1'), { memberIds: arrayUnion('bob') }));
+    await assertFails(updateDoc(doc(db('bob'), 'rooms/r1'), { memberIds: arrayUnion('carol') }));
+    await assertSucceeds(updateDoc(doc(db('bob'), 'rooms/r1'), { memberIds: arrayRemove('bob') }));
+  });
+  it('only the host controls playback in host mode', async () => {
+    await updateDoc(doc(db('bob'), 'rooms/r1'), { memberIds: arrayUnion('bob') });
+    await assertSucceeds(updateDoc(doc(db('alice'), 'rooms/r1'), { isPlaying: true }));
+    await assertFails(updateDoc(doc(db('bob'), 'rooms/r1'), { isPlaying: false }));
+    await assertFails(updateDoc(doc(db('bob'), 'rooms/r1'), { hostId: 'bob' }));
+  });
+  it('members can queue one song; DJs can play when everyone DJs', async () => {
+    await updateDoc(doc(db('bob'), 'rooms/r1'), { memberIds: arrayUnion('bob') });
+    await assertSucceeds(updateDoc(doc(db('bob'), 'rooms/r1'), { queue: [{ id: '1', title: 't' }] }));
+    await assertFails(updateDoc(doc(db('eve'), 'rooms/r1'), { queue: [{ id: '1', title: 't' }, { id: '2', title: 'u' }] }));
+    await updateDoc(doc(db('alice'), 'rooms/r1'), { djMode: 'everyone' });
+    await assertSucceeds(updateDoc(doc(db('bob'), 'rooms/r1'), { isPlaying: true, positionMs: 0 }));
+  });
+  it('only members can chat, only the host can close', async () => {
+    await assertFails(setDoc(doc(db('eve'), 'rooms/r1/messages/m'), { authorId: 'eve', text: 'hi' }));
+    await assertSucceeds(setDoc(doc(db('alice'), 'rooms/r1/messages/m'), { authorId: 'alice', text: 'hi' }));
+    await assertFails(deleteDoc(doc(db('bob'), 'rooms/r1')));
+    await assertSucceeds(deleteDoc(doc(db('alice'), 'rooms/r1')));
   });
 });
 
