@@ -1,5 +1,5 @@
 # Uncomment this line to define a global platform for your project
-platform :ios, '13.0'
+platform :ios, '15.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -31,9 +31,13 @@ target 'Runner' do
   use_frameworks!
   use_modular_headers!
 
-  pod 'FirebaseFirestore', :git => 'https://github.com/invertase/firestore-ios-sdk-frameworks.git', :tag => '11.6.0'
-
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+
+  # Runs after the line above, which creates the .symlinks folder.
+  # Precompiled Firestore speeds up builds. The tag must match the Firebase iOS SDK
+  # that firebase_core pins, so read it from the plugin instead of hardcoding it.
+  require File.expand_path(File.join('.symlinks', 'plugins', 'firebase_core', 'ios', 'firebase_sdk_version.rb'), __dir__)
+  pod 'FirebaseFirestore', :git => 'https://github.com/invertase/firestore-ios-sdk-frameworks.git', :tag => firebase_sdk_version!
   target 'RunnerTests' do
     inherit! :search_paths
   end

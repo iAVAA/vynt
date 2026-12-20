@@ -9,115 +9,90 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.5.3
+  sdk: ^3.10.0
 
 dependencies:
   flutter:
     sdk: flutter
 
-  #/---[Icons]---/
-  cupertino_icons: ^1.0.8
-  flutter_launcher_icons: ^0.14.1
+  #/---[Icons & Fonts]---/
+  cupertino_icons: ^2.0.0
   flutter_svg: ^2.0.14
 
-  #/---[Fonts]---/
-  google_fonts: ^6.2.1
-  font_awesome_flutter: ^10.8.0
-
   #/---[UI]---/
-  crystal_navigation_bar: ^1.0.1
-  flutter_card_swiper: ^7.0.2
-  cupertino_onboarding: ^1.2.0
-  modal_bottom_sheet: ^3.0.0
-  shared_preferences: ^2.3.3
-  pull_down_button: ^0.10.2
-  modular_ui: ^0.0.5 # TODO: Implements the buttons in this package
-  flutter_chat_ui: ^1.6.15
-  flutter_chat_types: ^3.6.2
-  share_plus: ^10.1.2
-  rounded_loading_button_plus: ^3.0.1
+  share_plus: ^13.3.1
 
   #/---[State Management]---/
   provider: ^6.1.2
-
-  #/---[Splash Screen]---/
-  flutter_native_splash: ^2.4.3
-  animated_splash_screen: ^1.3.0
-
-  #/---[Animations]---/
-  marquee: ^2.3.0
-  animate_do: ^3.3.4
+  shared_preferences: ^2.5.6
+  flutter_secure_storage: ^11.2.0
 
   #/---[Firebase]---/
-  firebase_core: ^3.6.0
-  firebase_auth: ^5.3.3
-  cloud_firestore: ^5.5.1
-  flutter_secure_storage: ^9.2.2
+  firebase_core: ^5.3.0
+  firebase_auth: ^7.2.0
+  cloud_firestore: ^7.3.0
+  firebase_storage: ^14.2.0
 
-  #/---[Networking]---/
-  flutter_dotenv: ^5.2.1
-  uuid: ^4.5.1
-  http: ^1.2.2
-  url_launcher: ^6.3.1
-  google_sign_in: ^6.2.2
-  sign_in_with_apple: ^6.1.3
-  oauth2_client: ^3.3.0
-
-  #/---[Utilities]---/
+  #/---[Auth & Config]---/
+  flutter_dotenv: ^6.0.2
+  google_sign_in: ^7.2.0
+  sign_in_with_apple: ^8.2.0
   crypto: ^3.0.6
+  flutter_web_auth_2: ^6.1.0
+  http: ^1.7.0
+
+  #/---[Media & Utilities]---/
+  image_picker: ^1.2.2
+  cached_network_image: ^4.1.2
+  record: ^6.2.1
+  audioplayers: ^6.1.0
+  path_provider: ^2.1.4
+  path: ^1.9.0
+
+  #/---[Flutter UI libraries (split out of the SDK in Flutter 3.47)]---/
+  material_ui: ^1.14.0
+  cupertino_ui: ^1.1.8
+
+dependency_overrides:
+  record_linux: 1.3.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-
-  flutter_lints: ^5.0.0
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.1
+  flutter_native_splash: ^2.4.3
 
 flutter:
+  # Xcode crashes while auto-adding Swift Package Manager integration; keep CocoaPods for now.
+  config:
+    enable-swift-package-manager: false
   uses-material-design: true
   assets:
     - .env
-    - assets/icons/icon_facebook.png
     - assets/icons/icon_google.svg
     - assets/icons/icon_apple.svg
     - assets/icons/logo/vynt_logo.png
-    - assets/icons/logo/splash_screen_vynt_logo.png
-    - assets/arts/cover_art.png
-    - assets/arts/vinyl_status.png
-    - assets/arts/vinyl_art.png
-    - assets/test_pictures/daniele_pfp.png
-    - assets/test_pictures/iava_pfp.png
-    - assets/test_pictures/michele_pfp.jpeg
-    - assets/test_pictures/test_post.webp
-    - assets/test_pictures/cover_art/1.jpeg
-    - assets/test_pictures/cover_art/2.jpeg
-    - assets/test_pictures/cover_art/3.jpeg
-    - assets/test_pictures/cover_art/4.jpeg
-    - assets/test_pictures/cover_art/5.jpeg
-    - assets/test_pictures/cover_art/6.jpeg
-    - assets/test_pictures/cover_art/7.jpeg
-    - assets/test_pictures/cover_art/8.jpeg
-    - assets/test_pictures/cover_art/9.jpeg
-    - assets/test_pictures/cover_art/10.jpeg
-    - assets/test_pictures/icons/spotify.webp
-    - assets/test_pictures/icons/apple_music.png
 
-
-  # To add custom fonts to your application, add a fonts section here,
-  # in this "flutter" section. Each entry in this list should have a
-  # "family" key with the font family name, and a "fonts" key with a
-  # list giving the asset and other descriptors for the font. For
-  # example:
-  # fonts:
-  #   - family: Schyler
-  #     fonts:
-  #       - asset: fonts/Schyler-Regular.ttf
-  #       - asset: fonts/Schyler-Italic.ttf
-  #         style: italic
-  #   - family: Trajan Pro
-  #     fonts:
-  #       - asset: fonts/TrajanPro.ttf
-  #       - asset: fonts/TrajanPro_Bold.ttf
-  #         weight: 700
-  #
-  # For details regarding fonts from package dependencies,
-  # see https://flutter.dev/to/font-from-package
+  fonts:
+    - family: Unbounded
+      fonts:
+        - asset: assets/fonts/Unbounded-500.ttf
+          weight: 500
+        - asset: assets/fonts/Unbounded-700.ttf
+          weight: 700
+        - asset: assets/fonts/Unbounded-800.ttf
+          weight: 800
+    - family: InstrumentSans
+      fonts:
+        - asset: assets/fonts/InstrumentSans-400.ttf
+          weight: 400
+        - asset: assets/fonts/InstrumentSans-400-Italic.ttf
+          weight: 400
+          style: italic
+        - asset: assets/fonts/InstrumentSans-500.ttf
+          weight: 500
+        - asset: assets/fonts/InstrumentSans-600.ttf
+          weight: 600
+        - asset: assets/fonts/InstrumentSans-700.ttf
+          weight: 700
